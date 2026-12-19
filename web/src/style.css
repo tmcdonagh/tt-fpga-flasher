@@ -374,3 +374,13 @@ h2 {
   margin-bottom: 20px;
   overflow-wrap: anywhere;
 }
+
+/* Keep all eight pins on one line on a phone */
+@media (max-width: 520px) {
+  .led,
+  .switch {
+    flex: 0 1 30px;
+    min-width: 0;
+    margin-right: 0;
+  }
+}

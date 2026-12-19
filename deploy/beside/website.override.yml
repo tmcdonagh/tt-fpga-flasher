@@ -1,0 +1,10 @@
+# Lets the website's Caddy also serve the flasher. Delete this file to undo it.
+services:
+  caddy:
+    command: ["caddy", "run", "--config", "/etc/caddy/flasher/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - /root/tt-fpga-flasher/Caddyfile:/etc/caddy/flasher/Caddyfile:ro
+    networks: [frontend, flasher]
+
+networks:
+  flasher:

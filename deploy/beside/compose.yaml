@@ -1,0 +1,31 @@
+name: tt-fpga-flasher
+
+services:
+  flasher:
+    image: tt-fpga-flasher:latest
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    environment:
+      GITHUB_TOKEN_FILE: /run/secrets/github_token
+      TRUST_PROXY: "1"
+      CACHE_MB: "200"
+      MIN_FREE_MB: "2000"
+    secrets: [github_token]
+    volumes: ["designs:/data"]
+    networks: [website]
+
+secrets:
+  github_token:
+    file: ./secrets/github_token
+
+networks:
+  website:
+    name: website_flasher
+    external: true
+
+volumes:
+  designs:

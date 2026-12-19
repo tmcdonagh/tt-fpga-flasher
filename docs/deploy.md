@@ -16,3 +16,17 @@ Needs Docker with Compose, a domain name pointing at the machine, and ports 80 a
 Edit `server/examples.json` to change the "Try" links, then rebuild.
 
 The same steps work on a Raspberry Pi with a 64-bit system. Build it on the Pi itself.
+
+## Beside another site that already uses Caddy
+
+Ports 80 and 443 can only belong to one program, so let the other site's Caddy pass visitors on.
+`deploy/beside/` does this for a Compose project named `website` with a service named `caddy`:
+
+1. Build the image on a bigger machine if the server is small, then copy it over:
+   `docker build -t tt-fpga-flasher -f deploy/Dockerfile . && docker save tt-fpga-flasher | gzip | ssh SERVER 'gunzip | docker load'`
+2. Copy `deploy/beside/` to `/root/tt-fpga-flasher/` on the server, with the token in `secrets/github_token` (owner 1000, mode 400).
+3. Put the flasher's address in `/root/tt-fpga-flasher/Caddyfile`.
+4. Copy `website.override.yml` next to the website's `docker-compose.yml` as `docker-compose.override.yml`. Compose reads it by itself, so the website's own files stay as they are.
+5. Run `docker compose up -d` in the website's folder, then in `/root/tt-fpga-flasher`.
+
+To undo it, stop the flasher with `docker compose down`, delete the override file, and run `docker compose up -d` in the website's folder.

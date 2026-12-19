@@ -1,0 +1,7 @@
+# The website's own settings, then the flasher.
+import /etc/caddy/Caddyfile
+
+139-177-206-239.sslip.io {
+	encode
+	reverse_proxy flasher:8080
+}
