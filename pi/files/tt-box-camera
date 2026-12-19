@@ -44,8 +44,9 @@ webcam() {
 }
 
 mkdir -p "$(dirname "$OUT")"
+# The Pi's video hardware turns it; videoflip would take most of a processor core.
 turn=
-if [ "${UPSIDE_DOWN:-no}" = yes ]; then turn=" ! videoflip video-direction=180"; fi
+if [ "${UPSIDE_DOWN:-no}" = yes ]; then turn=" ! v4l2convert extra-controls=c,horizontal_flip=1,vertical_flip=1"; fi
 
 if [ "$CAMERA" = ribbon ] || { [ "$CAMERA" = auto ] && ribbon; }; then
   from=libcamerasrc

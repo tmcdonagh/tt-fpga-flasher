@@ -39,7 +39,7 @@ kill %%
 printf "#!/bin/sh\necho x >> /tmp/busy; [ \$(wc -l < /tmp/busy) -gt 3 ] || { echo busy >&2; exit 1; }; echo MJPG\n" > /usr/local/bin/v4l2-ctl
 cam usb /tmp/sys | grep -q "usb-cam-video-index0" && ok "waits for a busy webcam" || bad busy
 echo UPSIDE_DOWN=yes > /tmp/turn; cam() { printf "NAME=me\nCAMERA=%s\n%s\n" "$1" "$(cat /tmp/turn)" > /tmp/conf; CONF=/tmp/conf OUT=/tmp/env V4L_SYSFS=$2 V4L_BYID=/tmp/id /usr/lib/tt-box/tt-box-camera && cat /tmp/env; }
-[ "$(for c in usb ribbon; do cam $c /tmp/sys; done | grep -c video-direction=180)" = 2 ] && ok "either picture can be turned" || bad turn
+[ "$(for c in usb ribbon; do cam $c /tmp/sys; done | grep -c vertical_flip=1)" = 2 ] && ok "either picture can be turned" || bad turn
 : > /tmp/turn
 rm /tmp/env; mv /tmp/id /tmp/id2; cam usb /tmp/sys >/dev/null 2>&1 || true; [ ! -e /tmp/env ] && ok "never switches camera by itself" || bad switch
 mv /tmp/id2 /tmp/id; cam usb /tmp/sys >/dev/null
