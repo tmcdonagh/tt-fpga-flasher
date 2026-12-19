@@ -1,0 +1,30 @@
+{
+  "name": "tt-fpga-flasher",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "npm run typecheck -ws",
+    "build": "npm run build -ws",
+    "dev": "concurrently -k \"npm run dev -w server\" \"npm run dev -w web\"",
+    "start": "npm run start -w server"
+  },
+  "devDependencies": {
+    "@solidjs/testing-library": "^0.8.10",
+    "@types/node": "^22.20.8",
+    "@types/w3c-web-serial": "^1.0.9",
+    "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vite": "^8.4.4",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "^5.1.2"
+  }
+}

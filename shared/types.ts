@@ -1,0 +1,57 @@
+/** What the server tells the page. Used by both. */
+export type JobState = 'missing' | 'never_run' | 'running' | 'failed' | 'passed';
+
+export interface GdsStatus {
+  state: JobState;
+  /** Names of the jobs that failed, as GitHub shows them. */
+  failedJobs: string[];
+  runUrl: string | null;
+  /** The 3D view, when the repo published one. */
+  viewerUrl: string | null;
+}
+
+export interface FpgaStatus {
+  state: JobState | 'expired';
+  runUrl: string | null;
+  /** The repo's FPGA Action page, where the "Run workflow" button is. */
+  workflowUrl: string;
+}
+
+export interface CommitStatus {
+  sha: string;
+  gds: GdsStatus;
+  fpga: FpgaStatus;
+  ready: boolean;
+}
+
+/** How fast this FPGA build can be clocked. */
+export type ClockLimit =
+  | { kind: 'hz'; hz: number }
+  | { kind: 'none' }
+  | { kind: 'unknown'; hz: 12_000_000 };
+
+export interface DesignInfo {
+  title: string;
+  topModule: string;
+  /** The clock the project asks for; 0 when it doesn't use one. */
+  clockHz: number;
+  limit: ClockLimit;
+}
+
+export interface RepoStatus {
+  owner: string;
+  repo: string;
+  latest: CommitStatus;
+  /** An earlier commit that is ready, when the latest one isn't. */
+  olderReady: CommitStatus | null;
+  /** Details of the ready commit, if there is one. */
+  design: DesignInfo | null;
+}
+
+export interface ApiError {
+  code:
+    | 'bad_link' | 'wokwi_link' | 'not_found' | 'github_busy' | 'github_down'
+    | 'not_ready' | 'bad_bundle' | 'slow_down';
+  message: string;
+  retryAt?: string;
+}
