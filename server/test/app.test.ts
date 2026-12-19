@@ -172,6 +172,16 @@ describe('Wokwi clocks', () => {
     expect(await (await status()).json()).toMatchObject({ design: { clockHz: 10_000, clockFrom: 'wokwi' } });
     expect(wokwiFetch).toHaveBeenCalledTimes(2);
   });
+  test('while Wokwi is down it is asked once a minute, not by every visitor', async () => {
+    fake.zips.set(77, wokwiZip());
+    wokwiFetch.mockRejectedValue(new TypeError('fetch failed'));
+    await status();
+    for (let i = 0; i < 5; i++) expect((await file()).status).toBe(200);
+    expect(wokwiFetch).toHaveBeenCalledTimes(1);
+    now += 60_000;
+    await file();
+    expect(wokwiFetch).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('bitstream', () => {

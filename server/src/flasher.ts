@@ -6,6 +6,7 @@ import type { Wokwi, WokwiClock } from './wokwi.ts';
 import { getCommitStatus, getRepoStatus, publicRepo, type CheckedCommit } from './status.ts';
 
 const MAX_ZIP = 20 * 1024 * 1024;
+const WOKWI_PAUSE_MS = 60_000;
 const DOWNLOADS_AT_ONCE = 2;
 const REUSE_MS = 15_000;
 const MAX_REMEMBERED = 1000;
@@ -15,6 +16,7 @@ export class Flasher {
   private readonly answers = new Map<string, { until: number; status: Promise<RepoStatus> }>();
   private readonly fetching = new Map<string, Promise<Bundle>>();
   private downloading = 0;
+  private wokwiPausedUntil = 0;
   private readonly waiting: (() => void)[] = [];
 
   constructor(private readonly github: GitHub, private readonly cache: BundleCache, private readonly wokwi: Wokwi, private readonly now: () => number) {}
@@ -126,11 +128,11 @@ export class Flasher {
   }
 
   private async askWokwi(wokwiId: string): Promise<WokwiClock> {
-    try {
-      return await this.wokwi.clock(wokwiId);
-    } catch {
-      return { clockHz: 0, clockFrom: 'unreachable' };
-    }
+    // A silent Wokwi costs its full timeout, so one visitor a minute finds out for everybody.
+    if (this.now() < this.wokwiPausedUntil) return { clockHz: 0, clockFrom: 'unreachable' };
+    const clock = await this.wokwi.clock(wokwiId);
+    if (clock.clockFrom === 'unreachable') this.wokwiPausedUntil = this.now() + WOKWI_PAUSE_MS;
+    return clock;
   }
 
   private async inTurn<T>(work: () => Promise<T>): Promise<T> {

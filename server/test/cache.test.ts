@@ -45,6 +45,18 @@ test('gives back what was stored, whatever the case of the repo name', async () 
   expect(await c.get({ ...key(1), owner: 'A' })).toEqual(bundle(1));
   expect(await c.get(key(2))).toBeNull();
 });
+test('a clock learned later does not make an older commit the newest', async () => {
+  let t = 1000;
+  vi.spyOn(Date, 'now').mockImplementation(() => t++);
+  const c = open();
+  await c.put(key(1), bundle(1), commit(1));
+  await c.put(key(2), bundle(2), commit(2));
+  await c.updateInfo(key(1), { ...bundle(1).info, clockHz: 10, clockFrom: 'wokwi' });
+  expect((await c.get(key(1)))?.info.clockHz).toBe(10);
+  expect((await c.newestOf('a', 'b'))?.commit.sha).toBe(commit(2).sha);
+  expect((await open().newestOf('a', 'b'))?.commit.sha).toBe(commit(2).sha);
+  vi.mocked(Date.now).mockRestore();
+});
 test('never goes over its limit', async () => {
   const c = open();
   for (let i = 0; i < 50; i++) {

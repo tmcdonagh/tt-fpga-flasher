@@ -51,14 +51,14 @@ export class BundleCache {
     return this.oneAtATime(() => this.store(key, bundle, commit), undefined);
   }
 
-  /** Saves a Wokwi answer after a retry, keeping the original commit and bitstream. */
+  /** Saves a Wokwi answer after a retry, keeping the original commit, bitstream and age. */
   updateInfo(key: BundleKey, info: DesignInfo): Promise<void> {
     return this.oneAtATime(async () => {
       const name = nameOf(key);
       const bundle = await this.read(name);
       if (!bundle) return;
       const card = await this.card(name);
-      await this.store(key, { ...bundle, info }, card.commit);
+      await this.store(key, { ...bundle, info }, card.commit, card.storedAt);
     }, undefined);
   }
 
@@ -131,9 +131,8 @@ export class BundleCache {
     }
   }
 
-  private async store(key: BundleKey, { bin, sha256, info, wokwiId }: Bundle, commit: CommitStatus) {
+  private async store(key: BundleKey, { bin, sha256, info, wokwiId }: Bundle, commit: CommitStatus, storedAt = Date.now()) {
     const name = nameOf(key);
-    const storedAt = Date.now();
     const card: Card = { owner: key.owner, repo: key.repo, commit, info, sha256, storedAt, ...(wokwiId && { wokwiId }) };
     const json = JSON.stringify(card);
     const size = onDisk(bin.length) + onDisk(Buffer.byteLength(json));
