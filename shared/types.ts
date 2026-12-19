@@ -46,6 +46,8 @@ export interface RepoStatus {
   olderReady: CommitStatus | null;
   /** Details of the ready commit, if there is one. */
   design: DesignInfo | null;
+  /** GitHub couldn't be reached, so this is the last ready commit we have a copy of. */
+  saved: boolean;
 }
 
 export interface ApiError {

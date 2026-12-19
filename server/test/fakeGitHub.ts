@@ -13,7 +13,7 @@ export class FakeGitHub {
   zips = new Map<number, Uint8Array>();
   /** Runs after each reply, so a test can change the world mid-check. */
   after: (path: string) => void = () => {};
-  override: ((url: URL) => Response | Promise<Response> | null) | null = null;
+  override: ((url: URL) => Response | null | Promise<Response | null>) | null = null;
   constructor(public repos: Record<string, FakeRepo>) {}
 
   paths() { return this.requests.map((r) => new URL(r.url).pathname); }

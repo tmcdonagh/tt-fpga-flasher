@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, statfs, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DesignInfo } from '../../shared/types.ts';
+import type { CommitStatus, DesignInfo } from '../../shared/types.ts';
 import type { Bundle } from './bundle.ts';
 
 export interface BundleKey { owner: string; repo: string; sha: string }
+
+/** What is stored beside each bitstream. */
+interface Card extends StoredDesign { sha256: string; storedAt: number }
+export interface StoredDesign { owner: string; repo: string; commit: CommitStatus; info: DesignInfo }
+
+interface Entry { size: number; repo: string; storedAt: number }
 
 interface Options {
   dir: string;
@@ -25,8 +31,8 @@ const onDisk = (bytes: number) => Math.ceil(bytes / 4096) * 4096;
  * logged and otherwise ignored.
  */
 export class BundleCache {
-  /** Size of each entry, least recently used first. */
-  private readonly entries = new Map<string, number>();
+  /** Least recently used first. */
+  private readonly entries = new Map<string, Entry>();
   private total = 0;
   private queue: Promise<unknown>;
 
@@ -40,8 +46,20 @@ export class BundleCache {
     return this.oneAtATime(() => this.read(nameOf(key)), null);
   }
 
-  put(key: BundleKey, bundle: Bundle): Promise<void> {
-    return this.oneAtATime(() => this.store(nameOf(key), bundle), undefined);
+  /** Stores a design that has passed every check; `commit` records that it did. */
+  put(key: BundleKey, bundle: Bundle, commit: CommitStatus): Promise<void> {
+    return this.oneAtATime(() => this.store(key, bundle, commit), undefined);
+  }
+
+  /** The design of this repo that was stored last. */
+  newestOf(owner: string, repo: string): Promise<StoredDesign | null> {
+    return this.oneAtATime(async () => {
+      const wanted = repoOf({ owner, repo });
+      const [newest] = [...this.entries].filter(([, e]) => e.repo === wanted).sort(([, a], [, b]) => b.storedAt - a.storedAt);
+      if (!newest) return null;
+      const card = await this.card(newest[0]);
+      return { owner: card.owner, repo: card.repo, commit: card.commit, info: card.info };
+    }, null);
   }
 
   private oneAtATime<T>(work: () => Promise<T>, otherwise: T): Promise<T> {
@@ -55,10 +73,12 @@ export class BundleCache {
 
   private file(name: string, end: 'bin' | 'json') { return join(this.opts.dir, `${name}.${end}`); }
 
+  private async card(name: string) { return JSON.parse(await readFile(this.file(name, 'json'), 'utf8')) as Card; }
+
   private async start() {
     await mkdir(this.opts.dir, { recursive: true });
     const files = new Set(await readdir(this.opts.dir));
-    const kept: { name: string; size: number; used: number }[] = [];
+    const kept: { name: string; entry: Entry; used: number }[] = [];
     for (const file of files) {
       const name = /^([0-9a-f]{64})\.(bin|json)$/.exec(file)?.[1];
       if (!name || !files.has(`${name}.bin`) || !files.has(`${name}.json`)) {
@@ -67,20 +87,24 @@ export class BundleCache {
       }
       if (file.endsWith('.bin')) continue;
       const [bin, json] = await Promise.all([stat(this.file(name, 'bin')), stat(this.file(name, 'json'))]);
-      kept.push({ name, size: onDisk(bin.size) + onDisk(json.size), used: json.mtimeMs });
+      try {
+        const card = await this.card(name);
+        kept.push({ name, used: json.mtimeMs, entry: { size: onDisk(bin.size) + onDisk(json.size), repo: repoOf(card), storedAt: card.storedAt } });
+      } catch {
+        await this.remove(name);
+      }
     }
-    for (const { name, size } of kept.sort((a, b) => a.used - b.used)) this.count(name, size);
+    for (const { name, entry } of kept.sort((a, b) => a.used - b.used)) this.count(name, entry);
     await this.makeRoom(0);
   }
 
   private async read(name: string): Promise<Bundle | null> {
-    const size = this.entries.get(name);
-    if (size === undefined) return null;
+    const entry = this.entries.get(name);
+    if (!entry) return null;
     try {
-      const [bin, json] = await Promise.all([readFile(this.file(name, 'bin')), readFile(this.file(name, 'json'), 'utf8')]);
-      const { sha256, info } = JSON.parse(json) as { sha256: string; info: DesignInfo };
+      const [bin, { sha256, info }] = await Promise.all([readFile(this.file(name, 'bin')), this.card(name)]);
       if (createHash('sha256').update(bin).digest('hex') !== sha256 || !info) throw new Error('checksum differs');
-      this.count(name, size);
+      this.count(name, entry);
       const now = new Date();
       await utimes(this.file(name, 'json'), now, now).catch(() => {});
       return { bin: new Uint8Array(bin), sha256, info };
@@ -91,8 +115,11 @@ export class BundleCache {
     }
   }
 
-  private async store(name: string, { bin, sha256, info }: Bundle) {
-    const json = JSON.stringify({ sha256, info });
+  private async store(key: BundleKey, { bin, sha256, info }: Bundle, commit: CommitStatus) {
+    const name = nameOf(key);
+    const storedAt = Date.now();
+    const card: Card = { owner: key.owner, repo: key.repo, commit, info, sha256, storedAt };
+    const json = JSON.stringify(card);
     const size = onDisk(bin.length) + onDisk(Buffer.byteLength(json));
     if (size > this.opts.maxBytes) return;
     if (await this.free() < this.opts.minFreeBytes + size) return;
@@ -105,7 +132,7 @@ export class BundleCache {
       await write(temporary[1], json);
       await rename(temporary[0], this.file(name, 'bin'));
       await rename(temporary[1], this.file(name, 'json'));
-      this.count(name, size);
+      this.count(name, { size, repo: repoOf(key), storedAt });
     } catch (e) {
       await this.remove(name);
       for (const file of temporary) await rm(file, { force: true });
@@ -127,19 +154,21 @@ export class BundleCache {
   }
 
   /** Records an entry as the most recently used one. */
-  private count(name: string, size: number) {
-    this.total += size - (this.entries.get(name) ?? 0);
+  private count(name: string, entry: Entry) {
+    this.total += entry.size - (this.entries.get(name)?.size ?? 0);
     this.entries.delete(name);
-    this.entries.set(name, size);
+    this.entries.set(name, entry);
   }
 
   private async remove(name: string) {
     await rm(this.file(name, 'bin'), { force: true });
     await rm(this.file(name, 'json'), { force: true });
-    this.total -= this.entries.get(name) ?? 0;
+    this.total -= this.entries.get(name)?.size ?? 0;
     this.entries.delete(name);
   }
 }
+
+const repoOf = ({ owner, repo }: { owner: string; repo: string }) => `${owner}/${repo}`.toLowerCase();
 
 function nameOf({ owner, repo, sha }: BundleKey) {
   return createHash('sha256').update(`${owner}/${repo}/${sha}`.toLowerCase()).digest('hex');

@@ -101,19 +101,25 @@ async function findOlderReady(gh: GitHub, owner: string, repo: string, branch: s
   return null;
 }
 
-export interface CheckedRepo extends Omit<RepoStatus, 'design' | 'latest' | 'olderReady'> {
+export interface CheckedRepo extends Omit<RepoStatus, 'design' | 'saved' | 'latest' | 'olderReady'> {
   latest: CheckedCommit;
   olderReady: CheckedCommit | null;
 }
 
-export async function getRepoStatus(gh: GitHub, owner: string, repo: string): Promise<CheckedRepo> {
+/** Refuses private repos, even if our login happens to be able to see them. */
+export async function publicRepo(gh: GitHub, owner: string, repo: string) {
   const about = await gh.json<{ full_name: string; default_branch: string; private: boolean }>(`/repos/${owner}/${repo}`);
   if (about.private) throw new FlasherError('not_found', "GitHub can't find that repo. Check the link, and that the repo is public.");
   // GitHub follows renames, so use the name it answers with.
   const [realOwner, realRepo] = about.full_name.split('/') as [string, string];
+  return { owner: realOwner, repo: realRepo, branch: about.default_branch };
+}
+
+export async function getRepoStatus(gh: GitHub, askedOwner: string, askedRepo: string): Promise<CheckedRepo> {
+  const { owner, repo, branch } = await publicRepo(gh, askedOwner, askedRepo);
   // Everything after this asks about one commit, even if somebody pushes meanwhile.
-  const { sha } = await gh.json<{ sha: string }>(`/repos/${realOwner}/${realRepo}/commits/${encodeURIComponent(about.default_branch)}`);
-  const latest = await getCommitStatus(gh, realOwner, realRepo, sha);
-  const olderReady = latest.ready ? null : await findOlderReady(gh, realOwner, realRepo, about.default_branch, sha);
-  return { owner: realOwner, repo: realRepo, latest, olderReady };
+  const { sha } = await gh.json<{ sha: string }>(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`);
+  const latest = await getCommitStatus(gh, owner, repo, sha);
+  const olderReady = latest.ready ? null : await findOlderReady(gh, owner, repo, branch, sha);
+  return { owner, repo, latest, olderReady };
 }
