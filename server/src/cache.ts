@@ -8,7 +8,7 @@ export interface BundleKey { owner: string; repo: string; sha: string }
 
 /** What is stored beside each bitstream. */
 interface Card extends StoredDesign { sha256: string; storedAt: number }
-export interface StoredDesign { owner: string; repo: string; commit: CommitStatus; info: DesignInfo }
+export interface StoredDesign { owner: string; repo: string; commit: CommitStatus; info: DesignInfo; wokwiId?: string }
 
 interface Entry { size: number; repo: string; storedAt: number }
 
@@ -51,6 +51,17 @@ export class BundleCache {
     return this.oneAtATime(() => this.store(key, bundle, commit), undefined);
   }
 
+  /** Saves a Wokwi answer after a retry, keeping the original commit and bitstream. */
+  updateInfo(key: BundleKey, info: DesignInfo): Promise<void> {
+    return this.oneAtATime(async () => {
+      const name = nameOf(key);
+      const bundle = await this.read(name);
+      if (!bundle) return;
+      const card = await this.card(name);
+      await this.store(key, { ...bundle, info }, card.commit);
+    }, undefined);
+  }
+
   /** The design of this repo that was stored last. */
   newestOf(owner: string, repo: string): Promise<StoredDesign | null> {
     return this.oneAtATime(async () => {
@@ -58,7 +69,7 @@ export class BundleCache {
       const [newest] = [...this.entries].filter(([, e]) => e.repo === wanted).sort(([, a], [, b]) => b.storedAt - a.storedAt);
       if (!newest) return null;
       const card = await this.card(newest[0]);
-      return { owner: card.owner, repo: card.repo, commit: card.commit, info: card.info };
+      return { owner: card.owner, repo: card.repo, commit: card.commit, info: card.info, ...(card.wokwiId && { wokwiId: card.wokwiId }) };
     }, null);
   }
 
@@ -73,7 +84,12 @@ export class BundleCache {
 
   private file(name: string, end: 'bin' | 'json') { return join(this.opts.dir, `${name}.${end}`); }
 
-  private async card(name: string) { return JSON.parse(await readFile(this.file(name, 'json'), 'utf8')) as Card; }
+  private async card(name: string): Promise<Card> {
+    const card = JSON.parse(await readFile(this.file(name, 'json'), 'utf8')) as Card;
+    // Cards written by older versions did not say where their clock came from.
+    if (card.info && card.info.clockFrom === undefined) card.info.clockFrom = card.info.clockHz > 0 ? 'info' : 'none';
+    return card;
+  }
 
   private async start() {
     await mkdir(this.opts.dir, { recursive: true });
@@ -102,12 +118,12 @@ export class BundleCache {
     const entry = this.entries.get(name);
     if (!entry) return null;
     try {
-      const [bin, { sha256, info }] = await Promise.all([readFile(this.file(name, 'bin')), this.card(name)]);
-      if (createHash('sha256').update(bin).digest('hex') !== sha256 || !info) throw new Error('checksum differs');
+      const [bin, card] = await Promise.all([readFile(this.file(name, 'bin')), this.card(name)]);
+      if (createHash('sha256').update(bin).digest('hex') !== card.sha256 || !card.info) throw new Error('checksum differs');
       this.count(name, entry);
       const now = new Date();
       await utimes(this.file(name, 'json'), now, now).catch(() => {});
-      return { bin: new Uint8Array(bin), sha256, info };
+      return { bin: new Uint8Array(bin), sha256: card.sha256, info: card.info, ...(card.wokwiId && { wokwiId: card.wokwiId }) };
     } catch (e) {
       console.error('Dropping a damaged cache entry:', e);
       await this.remove(name);
@@ -115,10 +131,10 @@ export class BundleCache {
     }
   }
 
-  private async store(key: BundleKey, { bin, sha256, info }: Bundle, commit: CommitStatus) {
+  private async store(key: BundleKey, { bin, sha256, info, wokwiId }: Bundle, commit: CommitStatus) {
     const name = nameOf(key);
     const storedAt = Date.now();
-    const card: Card = { owner: key.owner, repo: key.repo, commit, info, sha256, storedAt };
+    const card: Card = { owner: key.owner, repo: key.repo, commit, info, sha256, storedAt, ...(wokwiId && { wokwiId }) };
     const json = JSON.stringify(card);
     const size = onDisk(bin.length) + onDisk(Buffer.byteLength(json));
     if (size > this.opts.maxBytes) return;

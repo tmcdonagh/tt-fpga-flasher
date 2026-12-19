@@ -35,6 +35,8 @@ export interface DesignInfo {
   topModule: string;
   /** The clock the project asks for; 0 when it doesn't use one. */
   clockHz: number;
+  /** Where clockHz came from, or why none could be found. */
+  clockFrom: 'info' | 'wokwi' | 'none' | 'unreachable';
   limit: ClockLimit;
 }
 

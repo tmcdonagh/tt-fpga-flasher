@@ -1,4 +1,4 @@
-import type { ClockLimit, FpgaStatus, GdsStatus } from '../../../shared/types.ts';
+import type { ClockLimit, DesignInfo, FpgaStatus, GdsStatus } from '../../../shared/types.ts';
 
 export interface Message {
   tone: 'ok' | 'bad' | 'wait';
@@ -54,17 +54,21 @@ export function parseHz(text: string): number | null {
 }
 
 /** Explains the clock whenever it isn't simply what was asked for. */
-export function clockNote(wantHz: number, limit: ClockLimit, actualHz: number): string {
+export function clockNote(wantHz: number, limit: ClockLimit, actualHz: number, clockFrom: DesignInfo['clockFrom'] = 'info', designHz = wantHz): string {
+  let note = '';
   if (wantHz === 0) {
-    return limit.kind === 'none' ? '' : "The project's info.yaml doesn't give a clock speed, so the clock is stopped. Set one here if the design needs it.";
+    if (clockFrom === 'unreachable') note = "We couldn't ask Wokwi for this design's clock speed, so the clock is stopped. Set one here.";
+    else if (limit.kind !== 'none') note = "The project's info.yaml doesn't give a clock speed, so the clock is stopped. Set one here if the design needs it.";
+  } else {
+    const running = `The board is running it at ${formatHz(actualHz)}.`;
+    if (limit.kind === 'hz' && wantHz > limit.hz) {
+      note = `Your design asks for ${formatHz(wantHz)}. This FPGA build manages ${formatHz(limit.hz, 1)}. ${running}`;
+    } else if (limit.kind === 'unknown' && wantHz > limit.hz) {
+      note = `We couldn't read how fast this FPGA build can go, so the clock is capped at ${formatHz(limit.hz)}. ${running}`;
+    } else if (limit.kind === 'none') note = "The build reported no speed limit for this design's clock.";
+    else if (Math.abs(actualHz - wantHz) > 1) note = `${running.slice(0, -1)}, the closest it can make.`;
   }
-  const running = `The board is running it at ${formatHz(actualHz)}.`;
-  if (limit.kind === 'hz' && wantHz > limit.hz) {
-    return `Your design asks for ${formatHz(wantHz)}. This FPGA build manages ${formatHz(limit.hz, 1)}. ${running}`;
-  }
-  if (limit.kind === 'unknown' && wantHz > limit.hz) {
-    return `We couldn't read how fast this FPGA build can go, so the clock is capped at ${formatHz(limit.hz)}. ${running}`;
-  }
-  if (limit.kind === 'none') return "The build reported no speed limit for this design's clock.";
-  return Math.abs(actualHz - wantHz) > 1 ? `${running.slice(0, -1)}, the closest it can make.` : '';
+  // Once someone chooses another speed, the running clock no longer came from Wokwi.
+  const source = clockFrom === 'wokwi' && wantHz > 0 && wantHz === designHz ? 'The clock speed comes from your Wokwi project.' : '';
+  return [note, source].filter(Boolean).join(' ');
 }

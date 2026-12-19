@@ -5,6 +5,7 @@ import { createApp } from './app.ts';
 import { BundleCache } from './cache.ts';
 import { GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
+import { Wokwi } from './wokwi.ts';
 
 const { env } = process;
 const MB = 1024 * 1024;
@@ -30,6 +31,7 @@ const app = createApp({
     maxBytes: number('CACHE_MB', 200) * MB,
     minFreeBytes: number('MIN_FREE_MB', 500) * MB,
   }),
+  wokwi: new Wokwi(),
   examples,
   trustProxy: env.TRUST_PROXY === '1',
 });

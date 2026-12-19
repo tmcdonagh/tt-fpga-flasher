@@ -1,5 +1,5 @@
 import { createEffect, createSignal, Index, onCleanup, onMount, Show } from 'solid-js';
-import type { ClockLimit } from '../../../shared/types.ts';
+import type { ClockLimit, DesignInfo } from '../../../shared/types.ts';
 import type { Board, Clock } from '../board/board.ts';
 import { clockNote, formatHz, parseHz } from './messages.ts';
 
@@ -10,6 +10,9 @@ export interface Running {
   repo: string;
   sha: string;
   kept: boolean;
+  /** The requested speed and source stay fixed when somebody chooses another clock. */
+  designHz: number;
+  clockFrom: DesignInfo['clockFrom'];
   wantHz: number;
   limit: ClockLimit;
   clock: Clock;
@@ -64,7 +67,7 @@ export function Controls(props: {
     if (hz === null) return props.onProblem('Type a clock speed like 10 Hz, 1.5 kHz or 12 MHz, or 0 to stop it.');
     void act(() => props.onClock(hz));
   };
-  const note = () => clockNote(props.running.wantHz, props.running.limit, props.running.clock.actualHz);
+  const note = () => clockNote(props.running.wantHz, props.running.limit, props.running.clock.actualHz, props.running.clockFrom, props.running.designHz);
 
   return (
     <section class="controls" aria-label="Controls">

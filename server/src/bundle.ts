@@ -8,6 +8,8 @@ export interface Bundle {
   bin: Uint8Array;
   sha256: string;
   info: DesignInfo;
+  /** Kept out of the page's details; the cache needs it to retry an unreachable Wokwi. */
+  wokwiId?: string;
 }
 
 const KB = 1024;
@@ -67,10 +69,14 @@ function readInfo(text: string) {
     throw refuse('info.yaml has no usable top_module');
   }
   const hz = Number(project.clock_hz);
+  const clockHz = Number.isFinite(hz) && hz > 0 ? Math.round(hz) : 0;
+  const id = String(project.wokwi_id ?? '');
   return {
     title: String(project.title ?? '').trim().slice(0, 200) || topModule,
     topModule,
-    clockHz: Number.isFinite(hz) && hz > 0 ? Math.round(hz) : 0,
+    clockHz,
+    clockFrom: clockHz > 0 ? 'info' as const : 'none' as const,
+    ...(project.language === 'Wokwi' && /^\d{1,25}$/.test(id) && { wokwiId: id }),
   };
 }
 
@@ -83,14 +89,15 @@ function startsLikeIce40(bin: Uint8Array) {
 export function readBundle(zip: Uint8Array): Bundle {
   const infoFile = entry(zip, INFO, MAX_INFO);
   if (!infoFile) throw refuse('info.yaml is missing');
-  const info = readInfo(strFromU8(infoFile));
-  const bin = entry(zip, `build/${info.topModule}.bin`, MAX_BIN);
+  const { wokwiId, ...details } = readInfo(strFromU8(infoFile));
+  const bin = entry(zip, `build/${details.topModule}.bin`, MAX_BIN);
   if (!bin?.length) throw refuse('the bitstream is missing or empty');
   if (bin.length < MIN_BIN || !startsLikeIce40(bin)) throw refuse("the bitstream isn't one for this FPGA");
   const log = entry(zip, LOG, MAX_LOG);
   return {
     bin,
     sha256: createHash('sha256').update(bin).digest('hex'),
-    info: { ...info, limit: parseClockLimit(log && strFromU8(log)) },
+    info: { ...details, limit: parseClockLimit(log && strFromU8(log)) },
+    ...(wokwiId && { wokwiId }),
   };
 }

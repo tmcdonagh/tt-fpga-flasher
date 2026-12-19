@@ -44,13 +44,14 @@ describe('reading the zip', () => {
     const b = readBundle(zip(good));
     expect(b.bin).toEqual(BIN);
     expect(b.sha256).toBe(createHash('sha256').update(BIN).digest('hex'));
-    expect(b.info).toEqual({ title: 'Silicon Guitar Pedal', topModule: 'tt_um_pedal', clockHz: 24_576_000, limit: { kind: 'hz', hz: 16_820_000 } });
+    expect(b.info).toEqual({ title: 'Silicon Guitar Pedal', topModule: 'tt_um_pedal', clockHz: 24_576_000, clockFrom: 'info', limit: { kind: 'hz', hz: 16_820_000 } });
   });
   test('reads a Wokwi project, whose long id must not be rounded', () => {
     const b = readBundle(zip({
       'info.yaml': 'project:\n  wokwi_id: 477138947851131905\n  title: "LED loop"\n  language: "Wokwi"\n  clock_hz: 0\n',
       'build/02-nextpnr.log': LOG, 'build/tt_um_wokwi_477138947851131905.bin': BIN }));
-    expect(b.info).toMatchObject({ topModule: 'tt_um_wokwi_477138947851131905', clockHz: 0 });
+    expect(b.info).toMatchObject({ topModule: 'tt_um_wokwi_477138947851131905', clockHz: 0, clockFrom: 'none' });
+    expect(b.wokwiId).toBe('477138947851131905');
   });
   test('reads numbers with underscores, as the Tiny Tapeout tools do', () => {
     expect(readBundle(zip({ ...good, 'info.yaml': INFO.replace('24576000', '24_576_000') })).info.clockHz).toBe(24_576_000);

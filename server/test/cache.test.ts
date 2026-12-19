@@ -14,7 +14,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }));
 const bundle = (n: number, size = 100_000): Bundle => {
   const bin = new Uint8Array(size).fill(n);
   return { bin, sha256: createHash('sha256').update(bin).digest('hex'),
-    info: { title: `Design ${n}`, topModule: 'tt_um_x', clockHz: 0, limit: { kind: 'none' } } };
+    info: { title: `Design ${n}`, topModule: 'tt_um_x', clockHz: 0, clockFrom: 'none', limit: { kind: 'none' } } };
 };
 const commit = (n: number): CommitStatus => ({
   sha: n.toString(16).padStart(40, '0'), ready: true,
@@ -28,6 +28,17 @@ async function onDisk() {
   return total;
 }
 
+test.each([[0, 'none'], [1000, 'info']])('loads a card from before clockFrom was stored (%s Hz)', async (clockHz, clockFrom) => {
+  await open().put(key(1), bundle(1), commit(1));
+  const json = (await readdir(dir)).find((f) => f.endsWith('.json'))!;
+  const card = JSON.parse(await readFile(join(dir, json), 'utf8'));
+  card.info.clockHz = clockHz;
+  delete card.info.clockFrom;
+  await writeFile(join(dir, json), JSON.stringify(card));
+  const c = open();
+  expect((await c.get(key(1)))?.info).toMatchObject({ clockHz, clockFrom });
+  expect((await c.newestOf('a', 'b'))?.info).toMatchObject({ clockHz, clockFrom });
+});
 test('gives back what was stored, whatever the case of the repo name', async () => {
   const c = open();
   await c.put(key(1), bundle(1), commit(1));

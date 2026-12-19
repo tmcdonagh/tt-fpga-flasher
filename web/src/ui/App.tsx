@@ -109,10 +109,10 @@ export function App(props: AppProps) {
     setProgress(0);
     try {
       const { bin, sha256 } = await props.api.bitstream(owner, repo, commit.sha);
-      const { title, clockHz: wantHz, limit } = design!;
+      const { title, clockHz: wantHz, clockFrom, limit } = design!;
       const clock = await target.load(bin, sha256, { wantHz, limit }, setProgress);
       const kept = willKeep && await save(target, clock.setHz);
-      if (board() === target) setRunning({ title, repo: `${owner}/${repo}`, sha: commit.sha, kept, wantHz, limit, clock });
+      if (board() === target) setRunning({ title, repo: `${owner}/${repo}`, sha: commit.sha, kept, designHz: wantHz, clockFrom, wantHz, limit, clock });
     } catch (e) {
       if (board() === target) setBoardProblem(text(e));
     } finally {

@@ -13,7 +13,7 @@ const commit = (o: Partial<CommitStatus> = {}): CommitStatus => ({
   fpga: { state: 'passed', runUrl: `${URL_}/actions/runs/2`, workflowUrl: `${URL_}/actions/workflows/fpga.yaml` }, ...o });
 const ready = (o: Partial<RepoStatus> = {}): RepoStatus => ({
   owner: 'student', repo: 'my-chip', latest: commit(), olderReady: null, saved: false,
-  design: { title: 'Blinky', topModule: 'tt_um_b', clockHz: 24_576_000, limit: { kind: 'hz', hz: 16_820_000 } }, ...o });
+  design: { title: 'Blinky', topModule: 'tt_um_b', clockHz: 24_576_000, clockFrom: 'info', limit: { kind: 'hz', hz: 16_820_000 } }, ...o });
 const noFile = (o: Partial<RepoStatus> = {}) => ready({ latest: commit({ ready: false, fpga: { ...commit().fpga, state: 'never_run', runUrl: null } }), design: null, ...o });
 
 function fakeBoard(kind: 'fpga' | 'asic' | 'unknown' = 'fpga') {
@@ -228,6 +228,23 @@ describe('loading', () => {
     expect(board.load.mock.calls[0]![2]).toEqual({ wantHz: 24_576_000, limit: { kind: 'hz', hz: 16_820_000 } });
     expect(board.keepAfterPowerOff).toHaveBeenCalledWith(16_000_000);
     expect(screen.getByText(/This FPGA build manages 16.8 MHz. The board is running it at 16.625 MHz/)).toBeTruthy();
+  });
+  test('a Wokwi source note joins the capping note and disappears after a manual change', async () => {
+    repo.mockResolvedValue(ready({ design: { ...ready().design!, clockFrom: 'wokwi' } }));
+    await loaded();
+    expect(screen.getByText(/This FPGA build manages 16.8 MHz/)).toBeTruthy();
+    expect(screen.getByText(/The clock speed comes from your Wokwi project\./)).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('Clock'), { target: { value: '1 MHz' } });
+    fireEvent.click(button('Set clock'));
+    await waitFor(() => expect(board.setClock).toHaveBeenCalledWith(1_000_000, { kind: 'hz', hz: 16_820_000 }));
+    await waitFor(() => expect(screen.queryByText(/The clock speed comes from your Wokwi project\./)).toBeNull());
+  });
+  test('an unreachable Wokwi has its own stopped-clock note', async () => {
+    repo.mockResolvedValue(ready({ design: { ...ready().design!, clockHz: 0, clockFrom: 'unreachable' } }));
+    board.load.mockResolvedValue({ setHz: 0, actualHz: 0 });
+    await loaded();
+    expect(screen.getByText("We couldn't ask Wokwi for this design's clock speed, so the clock is stopped. Set one here.")).toBeTruthy();
+    expect(screen.queryByText(/info.yaml doesn't give a clock speed/)).toBeNull();
   });
   test('unticked, nothing is kept', async () => {
     show();

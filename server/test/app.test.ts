@@ -7,6 +7,7 @@ import type { ApiError, RepoStatus } from '../../shared/types.ts';
 import { createApp } from '../src/app.ts';
 import { BundleCache } from '../src/cache.ts';
 import { GitHub } from '../src/github.ts';
+import { Wokwi } from '../src/wokwi.ts';
 import { FakeGitHub, pedalRepo, SHA_A, SHA_B, type FakeRepo } from './fakeGitHub.ts';
 
 const TOKEN = 'ghp_secretTestToken';
@@ -17,12 +18,21 @@ const ZIP = zipSync({
   'build/tt_um_pedal.bin': BIN,
   'build/02-nextpnr.log': strToU8("Info: Max frequency for clock 'clk': 16.82 MHz (PASS at 12.00 MHz)"),
 });
+const WOKWI_ID = '477138947851131905';
+const wokwiZip = (clockHz = 0) => zipSync({
+  'info.yaml': strToU8(`project:\n  title: LED loop\n  language: Wokwi\n  wokwi_id: ${WOKWI_ID}\n  clock_hz: ${clockHz}\n`),
+  [`build/tt_um_wokwi_${WOKWI_ID}.bin`]: BIN,
+  'build/02-nextpnr.log': strToU8("Info: Max frequency for clock 'clk': 16.82 MHz (PASS at 12.00 MHz)"),
+});
+const DIAGRAM = { parts: [{ type: 'wokwi-clock-generator', id: 'clock1', attrs: { frequency: '10k' } }] };
 
 let dir: string, repo: FakeRepo, fake: FakeGitHub, now: number, logs: string[];
+let wokwiFetch: ReturnType<typeof vi.fn<typeof fetch>>;
 let app: ReturnType<typeof createApp>;
 const start = () => createApp({
   github: new GitHub({ token: TOKEN, fetch: fake.fetch }),
   cache: new BundleCache({ dir, maxBytes: 10_000_000, minFreeBytes: 0 }),
+  wokwi: new Wokwi({ fetch: wokwiFetch }),
   examples: ['tmcdonagh/tt26d-guitar-pedal'], trustProxy: true, now: () => now,
 });
 beforeEach(async () => {
@@ -33,6 +43,7 @@ beforeEach(async () => {
   repo = pedalRepo();
   fake = new FakeGitHub({ 'tmcdonagh/tt26d-guitar-pedal': repo });
   fake.zips.set(77, ZIP);
+  wokwiFetch = vi.fn(async () => Response.json({ parts: [] }));
   app = start();
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
@@ -55,7 +66,7 @@ describe('repo status', () => {
     expect(res.status).toBe(200);
     const body = await res.json() as RepoStatus;
     expect(body).toMatchObject({ owner: 'tmcdonagh', latest: { sha: SHA_A, ready: true }, olderReady: null, saved: false,
-      design: { title: 'Pedal', clockHz: 24_576_000, limit: { kind: 'hz', hz: 16_820_000 } } });
+      design: { title: 'Pedal', clockHz: 24_576_000, clockFrom: 'info', limit: { kind: 'hz', hz: 16_820_000 } } });
     expect(JSON.stringify(body)).not.toContain('artifactId');
   });
   test('a design that is not ready has no details', async () => {
@@ -98,6 +109,68 @@ describe('repo status', () => {
     repo.workflows['gds.yaml']!.unshift({ id: 8, sha: SHA_A, conclusion: 'failure', jobs: { gds: 'failure' } });
     now += 60_000;
     expect(await (await status()).json()).toMatchObject({ latest: { ready: false, gds: { state: 'failed' } }, olderReady: null, design: null });
+  });
+});
+
+describe('Wokwi clocks', () => {
+  test('reads the diagram without giving Wokwi the GitHub token', async () => {
+    fake.zips.set(77, wokwiZip());
+    wokwiFetch.mockResolvedValue(Response.json(DIAGRAM));
+    const res = await status();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ design: { clockHz: 10_000, clockFrom: 'wokwi' } });
+    expect(wokwiFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = wokwiFetch.mock.calls[0]!;
+    expect(String(url)).toBe(`https://wokwi.com/api/projects/${WOKWI_ID}/diagram.json`);
+    expect(new Headers(init?.headers).get('authorization')).toBeNull();
+    expect(JSON.stringify(init?.headers ?? {})).not.toContain(TOKEN);
+  });
+  test('a positive info.yaml clock wins and no Wokwi request is made', async () => {
+    fake.zips.set(77, wokwiZip(20_000));
+    expect(await (await status()).json()).toMatchObject({ design: { clockHz: 20_000, clockFrom: 'info' } });
+    expect(wokwiFetch).not.toHaveBeenCalled();
+  });
+  test('a non-Wokwi project without a clock is not sent to Wokwi', async () => {
+    fake.zips.set(77, zipSync({
+      'info.yaml': strToU8('project:\n  title: Pedal\n  language: Verilog\n  clock_hz: 0\n  top_module: tt_um_pedal\n'),
+      'build/tt_um_pedal.bin': BIN,
+    }));
+    expect(await (await status()).json()).toMatchObject({ design: { clockHz: 0, clockFrom: 'none' } });
+    expect(wokwiFetch).not.toHaveBeenCalled();
+  });
+  test('Wokwi trouble leaves a stopped clock and still delivers the design', async () => {
+    fake.zips.set(77, wokwiZip());
+    wokwiFetch.mockRejectedValue(new TypeError('fetch failed'));
+    const res = await status();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ design: { clockHz: 0, clockFrom: 'unreachable' } });
+  });
+  test('a cached design is served without asking Wokwi again', async () => {
+    fake.zips.set(77, wokwiZip());
+    wokwiFetch.mockResolvedValue(Response.json(DIAGRAM));
+    await status();
+    expect(wokwiFetch).toHaveBeenCalledTimes(1);
+    app = start();
+    down();
+    now += 60_000;
+    expect(await (await status()).json()).toMatchObject({ saved: true, design: { clockHz: 10_000, clockFrom: 'wokwi' } });
+    expect((await file()).status).toBe(200);
+    expect(wokwiFetch).toHaveBeenCalledTimes(1);
+  });
+  test('an unreachable cached design retries once used again and stores a recovered clock', async () => {
+    fake.zips.set(77, wokwiZip());
+    wokwiFetch.mockRejectedValueOnce(new TypeError('fetch failed'));
+    expect(await (await status()).json()).toMatchObject({ design: { clockFrom: 'unreachable' } });
+    wokwiFetch.mockResolvedValue(Response.json(DIAGRAM));
+    app = start();
+    down();
+    now += 60_000;
+    expect(await (await status()).json()).toMatchObject({ design: { clockHz: 10_000, clockFrom: 'wokwi' } });
+    expect(wokwiFetch).toHaveBeenCalledTimes(2);
+    app = start();
+    now += 60_000;
+    expect(await (await status()).json()).toMatchObject({ design: { clockHz: 10_000, clockFrom: 'wokwi' } });
+    expect(wokwiFetch).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -4,10 +4,12 @@ import type { BundleCache } from './cache.ts';
 import { Flasher } from './flasher.ts';
 import { FlasherError, type GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
+import type { Wokwi } from './wokwi.ts';
 
 export interface AppDeps {
   github: GitHub;
   cache: BundleCache;
+  wokwi: Wokwi;
   /** "owner/repo" of designs to offer as a first try. */
   examples: string[];
   /** Set when a proxy of ours sits in front and adds the visitor's address. */
@@ -23,9 +25,9 @@ const HTTP_STATUS = {
 /** Enough for a full classroom behind one internet connection. */
 const REQUESTS_PER_MINUTE = 600;
 
-export function createApp({ github, cache, examples, trustProxy = false, now = Date.now }: AppDeps) {
+export function createApp({ github, cache, wokwi, examples, trustProxy = false, now = Date.now }: AppDeps) {
   const app = new Hono();
-  const flasher = new Flasher(github, cache, now);
+  const flasher = new Flasher(github, cache, wokwi, now);
 
   let minute = 0;
   const seen = new Map<string, number>();

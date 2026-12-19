@@ -32,6 +32,22 @@ test('a capped clock is explained', () => {
   expect(clockNote(24_576_000, { kind: 'hz', hz: 16_820_000 }, 16_625_000)).toBe(
     'Your design asks for 24.576 MHz. This FPGA build manages 16.8 MHz. The board is running it at 16.625 MHz.');
 });
+test('a Wokwi clock says where it came from only while it is still the design clock', () => {
+  expect(clockNote(10_000, { kind: 'hz', hz: 16_820_000 }, 10_000, 'wokwi', 10_000)).toBe(
+    'The clock speed comes from your Wokwi project.');
+  expect(clockNote(20_000, { kind: 'hz', hz: 16_820_000 }, 20_000, 'wokwi', 10_000)).toBe('');
+});
+test('the Wokwi source note works together with a capping note', () => {
+  const note = clockNote(24_576_000, { kind: 'hz', hz: 16_820_000 }, 16_625_000, 'wokwi', 24_576_000);
+  expect(note).toContain('Your design asks for 24.576 MHz. This FPGA build manages 16.8 MHz.');
+  expect(note).toContain('The clock speed comes from your Wokwi project.');
+});
+test('an unreachable Wokwi explains the stopped clock instead of blaming only info.yaml', () => {
+  const words = "We couldn't ask Wokwi for this design's clock speed, so the clock is stopped. Set one here.";
+  expect(clockNote(0, { kind: 'hz', hz: 16_820_000 }, 0, 'unreachable', 0)).toBe(words);
+  expect(clockNote(0, { kind: 'none' }, 0, 'unreachable', 0)).toBe(words);
+  expect(clockNote(1000, { kind: 'hz', hz: 16_820_000 }, 1000, 'unreachable', 0)).toBe('');
+});
 test('other clock situations are explained', () => {
   expect(clockNote(1000, { kind: 'hz', hz: 16_820_000 }, 1000)).toBe('');
   expect(clockNote(0, { kind: 'hz', hz: 90_000_000 }, 0)).toContain("info.yaml doesn't give a clock speed");
