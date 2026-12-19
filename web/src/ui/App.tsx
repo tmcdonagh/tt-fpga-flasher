@@ -1,4 +1,4 @@
-import { createMemo, createResource, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createMemo, createResource, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { CommitStatus, RepoStatus } from '../../../shared/types.ts';
 import type { Board } from '../board/board.ts';
 import type { Api } from './api.ts';
@@ -221,13 +221,17 @@ export function App(props: AppProps) {
   );
 }
 
-function Step(props: { message: Message; children?: import('solid-js').JSX.Element }) {
+const MARKS = { ok: 'M3 9l4 4 8-9', bad: 'M4 4l10 10M14 4L4 14', wait: 'M4 9h10' };
+
+function Step(props: { message: Message; children?: JSX.Element }) {
   return (
     <div class={`step ${props.message.tone}`}>
-      <span class="mark" aria-hidden="true">{{ ok: '✓', bad: '✗', wait: '–' }[props.message.tone]}</span>
-      <span>{props.message.text}</span>
-      <Show when={props.message.link}>{(to) => <a href={to().url} target="_blank" rel="noreferrer">{to().text}</a>}</Show>
-      {props.children}
+      <svg class="mark" viewBox="0 0 18 18" aria-hidden="true"><path d={MARKS[props.message.tone]} /></svg>
+      <div class="step-body">
+        <span>{props.message.text}</span>
+        <Show when={props.message.link}>{(to) => <a href={to().url} target="_blank" rel="noreferrer">{to().text}</a>}</Show>
+        {props.children}
+      </div>
     </div>
   );
 }

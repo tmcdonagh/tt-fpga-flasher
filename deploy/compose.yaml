@@ -1,0 +1,42 @@
+name: tt-fpga-flasher
+x-limits: &limits
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  flasher:
+    <<: *limits
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 512m
+    environment:
+      GITHUB_TOKEN_FILE: /run/secrets/github_token
+      TRUST_PROXY: "1"
+      CACHE_MB: "${CACHE_MB:-200}"
+      MIN_FREE_MB: "${MIN_FREE_MB:-500}"
+    secrets: [github_token]
+    volumes: ["designs:/data"]
+
+  # Gets and renews the HTTPS certificate. Browsers only allow USB access over HTTPS.
+  caddy:
+    <<: *limits
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:?set SITE_ADDRESS to the domain name}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [flasher]
+
+secrets:
+  github_token:
+    file: ./secrets/github_token
+
+volumes:
+  designs:
+  caddy:

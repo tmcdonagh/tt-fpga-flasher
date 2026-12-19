@@ -5,3 +5,4 @@ dist/
 .env
 *.log
 .npm/
+deploy/secrets/
