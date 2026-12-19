@@ -54,6 +54,10 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.clock button:disabled {
+  opacity: .55;
+}
+
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
