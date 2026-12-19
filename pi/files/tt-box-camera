@@ -11,33 +11,49 @@ usb() {
   for d in "$BYID"/usb-*-video-index0; do [ -e "$d" ] && { echo "$d"; return 0; }; done
   return 1
 }
-set_up() { v4l2-ctl -d "$1" --set-fmt-video=width=1280,height=720,pixelformat=MJPG >/dev/null 2>&1; }
-# Some webcams stop answering until they are plugged in again. This does the same.
-wake() {
-  set_up "$1" && return
-  echo "The camera doesn't answer. Resetting it." >&2
-  port=$(readlink -f "$SYSFS/$(basename "$(readlink -f "$1")")/device/..")/authorized
-  [ -w "$port" ] || return 0
-  echo 0 > "$port"; sleep 2; echo 1 > "$port"
-  for _ in 1 2 3 4 5 6 7 8; do sleep 1; [ -e "$1" ] && set_up "$1" && return; done
-  echo "It still doesn't answer." >&2
+answers() { timeout 5 v4l2-ctl -d "$1" --set-fmt-video=width=1280,height=720,pixelformat=MJPG >/dev/null 2>&1; }
+# Some webcams lock up when the video restarts, or vanish altogether. Switching
+# their USB port off and on does the same as plugging them in again.
+NOTE=$(dirname "$OUT")/camera-port
+remember() {
+  port=$(readlink -f "$SYSFS/$(basename "$(readlink -f "$1")")/device/../port") || return 0
+  if [ -e "$port/disable" ]; then echo "$port" > "$NOTE"; fi
 }
-
-# A webcam can be busy for a moment after the last program let go of it.
-formats() {
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if dev=$(usb) && all=$(v4l2-ctl -d "$dev" --list-formats 2>/dev/null) && [ -n "$all" ]; then return 0; fi
-    sleep 1
+replug() {
+  port=$(cat "$NOTE" 2>/dev/null) || return 0
+  echo "The camera doesn't answer. Switching its USB port off and on." >&2
+  { echo 1 > "$port/disable"; } 2>/dev/null || true
+  sleep 3
+  { echo 0 > "$port/disable"; } 2>/dev/null || true
+}
+# Leaves the webcam's name in $dev and its picture formats in $all.
+webcam() {
+  for tries in 5 12 12; do
+    # It can also just be busy for a moment, or still starting.
+    while [ "$tries" -gt 0 ]; do
+      tries=$((tries - 1))
+      if dev=$(usb); then
+        remember "$dev"
+        all=$(timeout 5 v4l2-ctl -d "$dev" --list-formats 2>/dev/null) && [ -n "$all" ] && answers "$dev" && return 0
+      fi
+      sleep 1
+    done
+    replug
   done
   return 1
 }
 
+mkdir -p "$(dirname "$OUT")"
+turn=
+if [ "${UPSIDE_DOWN:-no}" = yes ]; then turn=" ! videoflip method=rotate-180"; fi
+
 if [ "$CAMERA" = ribbon ] || { [ "$CAMERA" = auto ] && ribbon; }; then
-  source="CAM_SRC=libcamerasrc
+  from=libcamerasrc
+  if [ -n "$turn" ]; then from="libcamerasrc ! video/x-raw,format=NV12,width=1280,height=720,framerate=10/1$turn"; fi
+  source="CAM_SRC=\"$from\"
 WIDTH=1280
 HEIGHT=720"
-elif formats; then
-  wake "$dev"
+elif webcam; then
   # In a dim room webcams slow down to get more light. Keep the pictures coming instead.
   v4l2-ctl -d "$dev" -c exposure_dynamic_framerate=0 >/dev/null 2>&1 || true
   case $all in
@@ -45,13 +61,12 @@ elif formats; then
     *MJPG*) kind="image/jpeg,width=1280,height=720 ! jpegdec" ;;
     *) kind="video/x-raw,width=1280,height=720" ;;
   esac
-  source="CAM_SRC=\"v4l2src device=$dev ! $kind ! videorate ! videoconvert\""
+  source="CAM_SRC=\"v4l2src device=$dev ! $kind$turn ! videorate ! videoconvert\""
 else
   echo "No camera found (CAMERA=$CAMERA)." >&2
   exit 1
 fi
 
-mkdir -p "$(dirname "$OUT")"
 cat > "$OUT" <<X
 RTMP_DEST=rtmp://127.0.0.1/pib/$NAME
 FPS=10
