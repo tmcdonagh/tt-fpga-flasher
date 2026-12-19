@@ -6,10 +6,13 @@ const DEFAULT_HZ = 10_000;
 export interface WokwiClock {
   clockHz: number;
   clockFrom: 'wokwi' | 'none' | 'unreachable';
+  /** Wokwi itself is in trouble, not just this project. */
+  outage?: true;
 }
 
 const NONE = { clockHz: 0, clockFrom: 'none' } as const satisfies WokwiClock;
 const UNREACHABLE = { clockHz: 0, clockFrom: 'unreachable' } as const satisfies WokwiClock;
+const OUTAGE = { ...UNREACHABLE, outage: true } as const satisfies WokwiClock;
 
 /** Asks Wokwi for a project's clock. Failure only means that the clock stays stopped. */
 export class Wokwi {
@@ -22,6 +25,7 @@ export class Wokwi {
   async clock(wokwiId: string): Promise<WokwiClock> {
     // Ids are longer than a JS number can hold exactly, so never convert this to one.
     if (!/^\d{1,25}$/.test(wokwiId)) return NONE;
+    let text: string | null;
     try {
       const res = await this.fetch(`${API}/${wokwiId}/diagram.json`, {
         redirect: 'manual',
@@ -29,9 +33,15 @@ export class Wokwi {
       });
       if (!res.ok) {
         await res.body?.cancel();
-        return UNREACHABLE;
+        return res.status === 429 || res.status >= 500 ? OUTAGE : UNREACHABLE;
       }
-      const diagram: unknown = JSON.parse(await readLimited(res));
+      text = await readLimited(res);
+    } catch {
+      return OUTAGE; // No connection, or too slow.
+    }
+    try {
+      // For a deleted or unknown project Wokwi answers 200 with nothing in it.
+      const diagram: unknown = JSON.parse(text ?? '');
       const clockHz = diagramClock(diagram);
       return clockHz > 0 ? { clockHz, clockFrom: 'wokwi' } : NONE;
     } catch {
@@ -40,17 +50,17 @@ export class Wokwi {
   }
 }
 
-/** Reads a body, giving up as soon as it passes the limit. */
-async function readLimited(res: Response): Promise<string> {
+/** Reads a body, giving up with null as soon as it passes the limit. */
+async function readLimited(res: Response): Promise<string | null> {
   if (Number(res.headers.get('content-length') ?? 0) > MAX_BYTES) {
     await res.body?.cancel();
-    throw new Error('Wokwi reply is too big');
+    return null;
   }
   const parts: Uint8Array[] = [];
   let size = 0;
   for await (const part of res.body ?? []) {
     size += part.length;
-    if (size > MAX_BYTES) throw new Error('Wokwi reply is too big');
+    if (size > MAX_BYTES) return null;
     parts.push(part);
   }
   const all = new Uint8Array(size);

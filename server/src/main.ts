@@ -36,13 +36,6 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY === '1',
 });
 
-app.use('*', async (c, next) => {
-  await next();
-  c.header('content-security-policy', "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-  c.header('permissions-policy', 'serial=(self)');
-  c.header('x-content-type-options', 'nosniff');
-  c.header('referrer-policy', 'no-referrer');
-});
 app.use('*', serveStatic({ root: env.WEB_DIR ?? 'web/dist' }));
 
 const port = number('PORT', 8080);

@@ -29,6 +29,7 @@ export function App(props: AppProps) {
 
   const [keep, setKeep] = createSignal(true);
   const [progress, setProgress] = createSignal<number | null>(null);
+  const [settingClock, setSettingClock] = createSignal(false);
   const [running, setRunning] = createSignal<Running | null>(null);
   const [examples] = createResource(() => props.api.examples().catch(() => []));
 
@@ -119,21 +120,27 @@ export function App(props: AppProps) {
       setProgress(null);
     }
   };
-  const save = async (target: Board, setHz: number) => {
+  const save = async (target: Board, setHz: number, problem = "The design is running, but saving it failed. It won't survive a power cycle.") => {
     try {
       await target.keepAfterPowerOff(setHz);
       return true;
     } catch {
-      if (board() === target) setBoardProblem("The design is running, but saving it failed. It won't survive a power cycle.");
+      if (board() === target) setBoardProblem(problem);
       return false;
     }
   };
   const changeClock = async (wantHz: number) => {
     const target = board()!;
     const now = running()!;
-    const clock = await target.setClock(wantHz, now.limit);
-    const kept = now.kept && await save(target, clock.setHz);
-    if (board() === target) setRunning({ ...now, wantHz, clock, kept });
+    setSettingClock(true);
+    try {
+      const clock = await target.setClock(wantHz, now.limit);
+      // The design itself is already saved; only its clock could stay behind.
+      if (now.kept) await save(target, clock.setHz, "The new clock is running, but it couldn't be saved. After a power cycle the design starts with its earlier clock.");
+      if (board() === target) setRunning({ ...now, wantHz, clock });
+    } finally {
+      setSettingClock(false);
+    }
   };
 
   return (
@@ -206,7 +213,7 @@ export function App(props: AppProps) {
             <input type="checkbox" checked={keep()} onChange={(e) => setKeep(e.currentTarget.checked)} />
             Keep after power-off
           </label>
-          <button type="button" class="primary" disabled={!chosen() || !status()?.design || !board() || progress() !== null} onClick={load}>
+          <button type="button" class="primary" disabled={!chosen() || !status()?.design || !board() || progress() !== null || settingClock()} onClick={load}>
             Load onto board
           </button>
           <Show when={progress() !== null}><progress max="1" value={progress()!} aria-label="Copying to the board" /></Show>
@@ -215,7 +222,7 @@ export function App(props: AppProps) {
       <Show when={boardProblem()}><p class="problem" role="alert">{boardProblem()}</p></Show>
 
       <Show when={board() && running()}>
-        <Controls board={board()!} running={running()!} onClock={changeClock} onProblem={setBoardProblem} />
+        <Controls board={board()!} running={running()!} busy={settingClock()} onClock={changeClock} onProblem={setBoardProblem} />
       </Show>
     </main>
   );

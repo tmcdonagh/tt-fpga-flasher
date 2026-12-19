@@ -13,6 +13,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     mem_limit: 512m
+    pids_limit: 100
     environment:
       GITHUB_TOKEN_FILE: /run/secrets/github_token
       TRUST_PROXY: "1"

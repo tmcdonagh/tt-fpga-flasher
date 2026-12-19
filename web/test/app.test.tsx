@@ -309,6 +309,26 @@ describe('controls', () => {
     fireEvent.click(button('Step once'));
     await waitFor(() => expect(board.stepClock).toHaveBeenCalled());
   });
+  test('nothing can be loaded while a new clock is being saved', async () => {
+    await loaded();
+    let saved = () => {};
+    board.keepAfterPowerOff.mockImplementationOnce(() => new Promise<void>((r) => { saved = r; }));
+    fireEvent.input(screen.getByLabelText('Clock'), { target: { value: '10' } });
+    fireEvent.click(button('Set clock'));
+    await waitFor(() => expect(button('Load onto board').disabled).toBe(true));
+    expect(button('Set clock').disabled).toBe(true);
+    await waitFor(() => expect(board.keepAfterPowerOff).toHaveBeenCalledTimes(2));
+    saved();
+    await waitFor(() => expect(button('Load onto board').disabled).toBe(false));
+  });
+  test('when only the new clock could not be saved, it says what starts next time', async () => {
+    await loaded();
+    board.keepAfterPowerOff.mockRejectedValueOnce(new Error('full'));
+    fireEvent.input(screen.getByLabelText('Clock'), { target: { value: '10' } });
+    fireEvent.click(button('Set clock'));
+    await screen.findByText(/new clock.*couldn't be saved.*earlier clock/);
+    expect(screen.getByText(/starts again by itself/)).toBeTruthy();
+  });
   test('nonsense in the clock box is refused', async () => {
     await loaded();
     fireEvent.input(screen.getByLabelText('Clock'), { target: { value: 'fast' } });

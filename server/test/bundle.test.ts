@@ -90,4 +90,27 @@ describe('reading the zip', () => {
     expect(patched).toBe(1);
     expect(() => readBundle(data)).toThrow(expect.objectContaining(bad));
   });
+  test('gives up on a zip bomb as soon as it passes the size it claimed', () => {
+    const data = zip({ ...good, 'info.yaml': new Uint8Array(50_000_000) });
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (let i = 0; i < data.length - 4; i++) {
+      if (view.getUint32(i, true) === 0x02014b50 && view.getUint32(i + 24, true) === 50_000_000) view.setUint32(i + 24, 1000, true);
+    }
+    const began = performance.now();
+    expect(() => readBundle(data)).toThrow(expect.objectContaining(bad));
+    expect(performance.now() - began).toBeLessThan(50);
+  });
+  test('refuses the same name twice, and zips with a crowd of files', () => {
+    const twin = zip({ ...good, 'info.yamk': INFO });
+    const at = Buffer.from(twin).lastIndexOf('info.yamk');
+    twin[at + 8] = 'l'.charCodeAt(0);
+    expect(() => readBundle(twin)).toThrow(expect.objectContaining(bad));
+    const crowd = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`f${i}`, 'x']));
+    expect(() => readBundle(zip({ ...good, ...crowd }))).toThrow(expect.objectContaining(bad));
+  });
+  test.each(['title: {toString: 1}', 'wokwi_id: {toString: 1}\n  language: Wokwi', 'clock_hz: {valueOf: 1, toString: 1}'])('odd values are a bad file, not a crash: %s', (line) => {
+    let problem: unknown;
+    try { readBundle(zip({ ...good, 'info.yaml': `project:\n  top_module: tt_um_pedal\n  ${line}\n` })); } catch (e) { problem = e; }
+    if (problem) expect(problem).toMatchObject(bad);
+  });
 });

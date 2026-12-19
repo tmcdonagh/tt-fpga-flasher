@@ -19,9 +19,9 @@ const ZIP = zipSync({
   'build/02-nextpnr.log': strToU8("Info: Max frequency for clock 'clk': 16.82 MHz (PASS at 12.00 MHz)"),
 });
 const WOKWI_ID = '477138947851131905';
-const wokwiZip = (clockHz = 0) => zipSync({
-  'info.yaml': strToU8(`project:\n  title: LED loop\n  language: Wokwi\n  wokwi_id: ${WOKWI_ID}\n  clock_hz: ${clockHz}\n`),
-  [`build/tt_um_wokwi_${WOKWI_ID}.bin`]: BIN,
+const wokwiZip = (clockHz = 0, id = WOKWI_ID) => zipSync({
+  'info.yaml': strToU8(`project:\n  title: LED loop\n  language: Wokwi\n  wokwi_id: ${id}\n  clock_hz: ${clockHz}\n`),
+  [`build/tt_um_wokwi_${id}.bin`]: BIN,
   'build/02-nextpnr.log': strToU8("Info: Max frequency for clock 'clk': 16.82 MHz (PASS at 12.00 MHz)"),
 });
 const DIAGRAM = { parts: [{ type: 'wokwi-clock-generator', id: 'clock1', attrs: { frequency: '10k' } }] };
@@ -77,6 +77,18 @@ describe('repo status', () => {
   test('describes the older commit when that is the ready one', async () => {
     repo.head = SHA_B;
     expect(await (await status()).json()).toMatchObject({ latest: { ready: false }, olderReady: { sha: SHA_A }, design: { title: 'Pedal' } });
+  });
+  test('an older commit counts even if publishing its web page failed', async () => {
+    Object.assign(repo.workflows['gds.yaml']![0]!, { conclusion: 'failure' });
+    repo.workflows['gds.yaml']![0]!.jobs!.viewer = 'failure';
+    repo.head = SHA_B;
+    expect(await (await status()).json()).toMatchObject({ latest: { ready: false }, olderReady: { sha: SHA_A } });
+  });
+  test('an older commit with a bad file does not hide the newest one', async () => {
+    repo.workflows['gds.yaml']!.unshift({ id: 9, sha: SHA_B, conclusion: 'failure', jobs: { gds: 'failure' } });
+    repo.head = SHA_B;
+    fake.zips.set(77, strToU8('not a zip'));
+    expect(await (await status()).json()).toMatchObject({ latest: { sha: SHA_B, gds: { state: 'failed' } }, olderReady: null, design: null });
   });
   test('reuses an answer for 15 seconds', async () => {
     await status();
@@ -182,6 +194,17 @@ describe('Wokwi clocks', () => {
     await file();
     expect(wokwiFetch).toHaveBeenCalledTimes(2);
   });
+  test("somebody else's deleted project does not stop this one's clock", async () => {
+    const other = pedalRepo();
+    other.fullName = 'x/gone';
+    other.workflows['fpga.yaml']![0]!.artifacts![0]!.id = 78;
+    fake.repos['x/gone'] = other;
+    fake.zips.set(78, wokwiZip(0, '111'));
+    fake.zips.set(77, wokwiZip());
+    wokwiFetch.mockImplementation(async (url) => String(url).includes('/111/') ? new Response('') : Response.json(DIAGRAM));
+    expect(await (await status('x/gone')).json()).toMatchObject({ design: { clockFrom: 'unreachable' } });
+    expect(await (await status()).json()).toMatchObject({ design: { clockHz: 10_000, clockFrom: 'wokwi' } });
+  });
 });
 
 describe('bitstream', () => {
@@ -211,6 +234,14 @@ describe('bitstream', () => {
     fake.zips.set(77, ZIP);
     down();
     expect((await file()).status).toBe(502);
+  });
+  test('a broken file is not downloaded again and again', async () => {
+    fake.zips.set(77, strToU8('not a zip'));
+    for (let i = 0; i < 4; i++) expect((await file()).status).toBe(422);
+    expect(downloads()).toBe(1);
+    now += 11 * 60_000;
+    await file();
+    expect(downloads()).toBe(2);
   });
   test('downloads once for people asking at the same time', async () => {
     await Promise.all([file(), file(), status(), file()]);
@@ -265,6 +296,39 @@ describe('saying no', () => {
     expect((await status(PEDAL, '2.2.2.2')).status).toBe(200);
     now += 61_000;
     expect((await status()).status).toBe(200);
+  });
+  test("one visitor can't spend everybody's GitHub questions", async () => {
+    const before = fake.requests.length;
+    let last = 200;
+    for (let i = 0; i < 2000 && last !== 429; i++) {
+      if (i % 400 === 399) now += 60_000;
+      last = (await status(`made/up${i}`)).status;
+    }
+    expect(last).toBe(429);
+    expect(fake.requests.length - before).toBeLessThanOrEqual(1201);
+    now += 60_000;
+    expect((await status('made/up-again')).status).toBe(429);
+    expect((await status(PEDAL, '2.2.2.2')).status).toBe(200);
+    now += 60 * 60_000;
+    expect((await status('made/up-later')).status).toBe(404);
+  });
+  test('addresses of one IPv6 network count as one visitor', async () => {
+    for (let i = 0; i < 600; i++) await status('hello', `2001:db8:1:2::${i.toString(16)}`);
+    expect((await status('hello', '2001:db8:1:2:ffff::1')).status).toBe(429);
+    expect((await status('hello', '2001:db8:1:3::1')).status).toBe(400);
+  });
+  test('asks GitHub at most ten things at once, and turns people away when the line is long', async () => {
+    let open = 0, most = 0;
+    fake.override = async () => { most = Math.max(most, ++open); await new Promise((r) => setTimeout(r, 1)); open--; return null; };
+    const all = await Promise.all(Array.from({ length: 500 }, (_, i) => status(`made/up${i}`, `9.9.${i % 250}.1`)));
+    expect(most).toBe(10);
+    expect(new Set(all.map((r) => r.status))).toEqual(new Set([404, 429]));
+  });
+  test('answers carry the security headers', async () => {
+    for (const r of [await status(), await file(), await status('hello')]) {
+      expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(r.headers.get('content-security-policy')).toContain("default-src 'self'");
+    }
   });
   test('never shows the token', async () => {
     const seen: string[] = [];

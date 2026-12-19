@@ -4,6 +4,7 @@ import { Wokwi } from '../src/wokwi.ts';
 const ID = '477138947851131905';
 const wokwi = (hz: number) => ({ clockHz: hz, clockFrom: hz > 0 ? 'wokwi' : 'none' });
 const unreachable = { clockHz: 0, clockFrom: 'unreachable' };
+const outage = { ...unreachable, outage: true };
 const clockPart = (frequency?: unknown) => ({
   type: 'wokwi-clock-generator', id: 'clock1',
   ...(frequency === undefined ? {} : { attrs: { frequency } }),
@@ -86,13 +87,16 @@ describe('asking Wokwi', () => {
   });
 
   test.each([
-    ['a network failure', () => { throw new TypeError('fetch failed'); }],
-    ['an HTTP failure', () => new Response('no', { status: 500 })],
-    ['a redirect', () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } })],
-    ['garbage JSON', () => new Response('{')],
-  ])('%s is unreachable, not a failed design load', async (_, answer) => {
+    ['a network failure', () => { throw new TypeError('fetch failed'); }, outage],
+    ['an HTTP failure', () => new Response('no', { status: 500 }), outage],
+    ['too many questions', () => new Response('no', { status: 429 }), outage],
+    ['a deleted project, which Wokwi answers with nothing', () => new Response(''), unreachable],
+    ['an unknown project', () => new Response('no', { status: 404 }), unreachable],
+    ['a redirect', () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } }), unreachable],
+    ['garbage JSON', () => new Response('{'), unreachable],
+  ])('%s is unreachable, and only Wokwi\'s own trouble is an outage', async (_, answer, expected) => {
     const w = new Wokwi({ fetch: async () => answer() });
-    expect(await w.clock(ID)).toEqual(unreachable);
+    expect(await w.clock(ID)).toEqual(expected);
   });
 
   test('uses a 10 second timeout', async () => {

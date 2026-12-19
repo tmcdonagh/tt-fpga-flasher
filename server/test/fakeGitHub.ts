@@ -42,7 +42,7 @@ export class FakeGitHub {
     if (!repo) return notFound;
     const rest = m![2] ?? '';
     if (rest === '') return Response.json({ full_name: repo.fullName, default_branch: repo.branch, private: !!repo.private });
-    if (rest === `/commits/${repo.branch}`) return Response.json({ sha: repo.head });
+    if (rest === `/commits/${repo.branch}`) return new Response(repo.head);
     let p = /^\/actions\/workflows\/([^/]+)\/runs$/.exec(rest);
     if (p) {
       const runs = repo.workflows[p[1]!];
@@ -50,7 +50,7 @@ export class FakeGitHub {
       const sha = url.searchParams.get('head_sha');
       const status = url.searchParams.get('status');
       return Response.json({ workflow_runs: runs
-        .filter((r) => (!sha || r.sha === sha) && (!status || (r.conclusion ?? 'success') === status))
+        .filter((r) => (!sha || r.sha === sha) && (!status || [r.status ?? 'completed', r.conclusion === undefined ? 'success' : r.conclusion].includes(status)))
         .map((r) => ({ id: r.id, head_sha: r.sha, event: r.event ?? 'push', status: r.status ?? 'completed',
           conclusion: r.conclusion === undefined ? 'success' : r.conclusion,
           html_url: `https://github.com/${repo.fullName}/actions/runs/${r.id}`,

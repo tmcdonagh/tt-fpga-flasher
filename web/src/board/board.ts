@@ -13,6 +13,7 @@ const PIECE = 1536;
 
 export class Board {
   private readonly lostListeners: (() => void)[] = [];
+  private job: Promise<unknown> = Promise.resolve();
 
   private constructor(private readonly repl: RawRepl, readonly kind: BoardKind) {
     repl.onLost = () => this.lostListeners.forEach((tell) => tell());
@@ -39,18 +40,22 @@ export class Board {
   onLost(tell: () => void) { this.lostListeners.push(tell); }
 
   /** Copies a design to the board, checks the copy, and starts it. It is gone after a restart unless kept. */
-  async load(bin: Uint8Array, sha256: string, clock: { wantHz: number; limit: ClockLimit }, onProgress: (done: number) => void): Promise<Clock> {
-    await this.copy(DESIGN_PART, bin, sha256, onProgress);
-    return this.askClock(`_ff_load(${clockArgs(clock.wantHz, clock.limit)})`);
+  load(bin: Uint8Array, sha256: string, clock: { wantHz: number; limit: ClockLimit }, onProgress: (done: number) => void): Promise<Clock> {
+    return this.oneJob(async () => {
+      await this.copy(DESIGN_PART, bin, sha256, onProgress);
+      return this.askClock(`_ff_load(${clockArgs(clock.wantHz, clock.limit)})`);
+    });
   }
 
   /** Makes the loaded design the one the board starts with, at this clock. */
-  async keepAfterPowerOff(setHz: number) {
-    const saved = await this.ask<string | null>('_ff_read_config()');
-    const before = saved === null ? '' : new TextDecoder().decode(fromBase64(saved));
-    const after = new TextEncoder().encode(makeStartupDesign(before, setHz));
-    await this.copy(CONFIG_PART, after, await sha256Of(after));
-    await this.repl.run('_ff_keep()');
+  keepAfterPowerOff(setHz: number): Promise<void> {
+    return this.oneJob(async () => {
+      const saved = await this.ask<string | null>('_ff_read_config()');
+      const before = saved === null ? '' : new TextDecoder().decode(fromBase64(saved));
+      const after = new TextEncoder().encode(makeStartupDesign(before, setHz));
+      await this.copy(CONFIG_PART, after, await sha256Of(after));
+      await this.repl.run('_ff_keep()');
+    });
   }
 
   /** Lets the page set the inputs, or gives them back to the board's switches. */
@@ -67,6 +72,13 @@ export class Board {
   async stepClock() { await this.repl.run('_ff_step()'); }
 
   disconnect() { return this.repl.close(); }
+
+  /** Copying uses one open file on the board, so whole jobs wait for each other. */
+  private oneJob<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.job.then(work);
+    this.job = result.catch(() => {});
+    return result;
+  }
 
   private async copy(path: string, data: Uint8Array, sha256: string, onProgress: (done: number) => void = () => {}) {
     try {

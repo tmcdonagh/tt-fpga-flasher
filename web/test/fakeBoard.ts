@@ -16,6 +16,8 @@ export class FakeBoard {
   private lost: () => void = () => {};
   /** Pull the cable after this many more bytes have been sent to the board. */
   unplugAfter = Infinity;
+  /** The cable is fine but the board takes no more data. */
+  stall = false;
 
   constructor(public options: FakeOptions = {}) {
     mkdirSync(join(this.dir, 'bitstreams'));
@@ -54,6 +56,7 @@ export class FakeBoard {
         });
         writable = new WritableStream({
           write(chunk) {
+            if (fake.stall) return new Promise<void>(() => {});
             if (child.killed) throw new DOMException('The device has been lost.', 'NetworkError');
             fake.unplugAfter -= chunk.length;
             if (fake.unplugAfter <= 0) { fake.unplug(); throw new DOMException('The device has been lost.', 'NetworkError'); }

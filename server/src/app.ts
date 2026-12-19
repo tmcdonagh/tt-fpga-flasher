@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { ApiError } from '../../shared/types.ts';
 import type { BundleCache } from './cache.ts';
 import { Flasher } from './flasher.ts';
-import { FlasherError, type GitHub } from './github.ts';
+import { FlasherError, spending, type GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
 import type { Wokwi } from './wokwi.ts';
 
@@ -24,16 +24,28 @@ const HTTP_STATUS = {
 
 /** Enough for a full classroom behind one internet connection. */
 const REQUESTS_PER_MINUTE = 600;
+/** GitHub answers us 5000 times an hour; unchanged replies are free. One visitor gets a part of that. */
+const QUESTIONS_PER_HOUR = 1200;
+const MAX_VISITORS = 10_000;
 
 export function createApp({ github, cache, wokwi, examples, trustProxy = false, now = Date.now }: AppDeps) {
   const app = new Hono();
   const flasher = new Flasher(github, cache, wokwi, now);
 
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('content-security-policy', "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    c.header('permissions-policy', 'serial=(self)');
+    c.header('x-content-type-options', 'nosniff');
+    c.header('referrer-policy', 'no-referrer');
+  });
+
   let minute = 0;
   const seen = new Map<string, number>();
+  const tabs = new Map<string, { spent: number; until: number }>();
   app.use('/api/*', async (c, next) => {
     const thisMinute = Math.floor(now() / 60_000);
-    if (thisMinute !== minute || seen.size > 10_000) {
+    if (thisMinute !== minute || seen.size > MAX_VISITORS) {
       seen.clear();
       minute = thisMinute;
     }
@@ -41,7 +53,18 @@ export function createApp({ github, cache, wokwi, examples, trustProxy = false, 
     const count = (seen.get(visitor) ?? 0) + 1;
     seen.set(visitor, count);
     if (count > REQUESTS_PER_MINUTE) throw new FlasherError('slow_down', 'Too many requests from your connection. Wait a minute and try again.');
-    await next();
+
+    let tab = tabs.get(visitor);
+    if (!tab || tab.until <= now()) {
+      tab = { spent: 0, until: now() + 3600_000 };
+      tabs.delete(visitor);
+      tabs.set(visitor, tab);
+      if (tabs.size > MAX_VISITORS) tabs.delete(tabs.keys().next().value!);
+    }
+    if (tab.spent >= QUESTIONS_PER_HOUR) {
+      throw new FlasherError('slow_down', 'Your connection has checked a lot of projects. Try again later.', new Date(tab.until).toISOString());
+    }
+    await spending.run(tab, next);
   });
 
   app.get('/healthz', (c) => c.json({ ok: true }));
@@ -83,5 +106,15 @@ function visitorOf(c: Context, trustProxy: boolean): string {
   // The last address is the one our own proxy added; earlier ones can be made up.
   const forwarded = trustProxy && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim();
   const direct = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
-  return forwarded || direct || 'unknown';
+  return network(forwarded || direct || 'unknown');
+}
+
+/** One home or school gets a whole /64 of IPv6 addresses, so that counts as one visitor. */
+function network(address: string): string {
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [before, after] = address.split('::') as [string, string?];
+  const head = before ? before.split(':') : [];
+  const tail = after ? after.split(':') : [];
+  const groups = after === undefined ? head : [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':');
 }

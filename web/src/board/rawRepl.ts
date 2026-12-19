@@ -7,6 +7,7 @@ const CTRL_A = '\x01';
 const CTRL_B = '\x02';
 const CTRL_C = '\x03';
 const CTRL_D = '\x04';
+const WRITE_MS = 10_000;
 const RAW_BANNER = 'raw REPL; CTRL-B to exit\r\n>';
 
 /**
@@ -84,14 +85,16 @@ export class RawRepl {
   async close() {
     if (this.state === 'open') {
       this.state = 'closed';
-      await this.writer?.write(this.encoder.encode(CTRL_C + CTRL_B)).catch(() => {});
+      await within(2000, this.writer!.write(this.encoder.encode(CTRL_C + CTRL_B))).catch(() => {});
     }
+    // A write the board never took would keep the port from closing.
+    void this.writer?.abort().catch(() => {});
     this.arrived();
-    await this.reader?.cancel().catch(() => {});
+    await within(2000, this.reader?.cancel()).catch(() => {});
     this.reader?.releaseLock();
     this.writer?.releaseLock();
     this.reader = this.writer = undefined;
-    await this.port.close().catch(() => {});
+    await within(2000, this.port.close()).catch(() => {});
   }
 
   private inOrder<T>(work: () => Promise<T>): Promise<T> {
@@ -105,7 +108,7 @@ export class RawRepl {
 
   private async write(text: string) {
     try {
-      await this.writer!.write(this.encoder.encode(text));
+      await within(WRITE_MS, this.writer!.write(this.encoder.encode(text)));
     } catch {
       this.lose();
       throw lost();
@@ -153,6 +156,13 @@ export class RawRepl {
       });
     }
   }
+}
+
+/** Waits for something the board may never finish. */
+function within<T>(ms: number, work: Promise<T> | undefined): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout>;
+  const tooLong = new Promise<never>((_, no) => { timer = setTimeout(() => no(lost()), ms); });
+  return Promise.race([work, tooLong]).finally(() => clearTimeout(timer));
 }
 
 function lost() {

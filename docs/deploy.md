@@ -29,4 +29,6 @@ Ports 80 and 443 can only belong to one program, so let the other site's Caddy p
 4. Copy `website.override.yml` next to the website's `docker-compose.yml` as `docker-compose.override.yml`. Compose reads it by itself, so the website's own files stay as they are.
 5. Run `docker compose up -d` in the website's folder, then in `/root/tt-fpga-flasher`.
 
-To undo it, stop the flasher with `docker compose down`, delete the override file, and run `docker compose up -d` in the website's folder.
+The website's own updates don't update the flasher: repeat step 1, then `docker compose up -d` in `/root/tt-fpga-flasher`.
+
+To undo it, in this order (the website's Caddy needs the flasher's folder for as long as the override file exists): stop the flasher with `docker compose down`, delete the override file, and run `docker compose up -d` in the website's folder.

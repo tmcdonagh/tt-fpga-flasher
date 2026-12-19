@@ -87,10 +87,11 @@ export async function getCommitStatus(gh: GitHub, owner: string, repo: string, s
 }
 
 async function findOlderReady(gh: GitHub, owner: string, repo: string, branch: string, skip: string) {
-  const query = `branch=${encodeURIComponent(branch)}&status=success`;
+  const query = `branch=${encodeURIComponent(branch)}`;
   const [gds, fpga] = await Promise.all([
-    workflowRuns(gh, owner, repo, 'gds', `${query}&per_page=20`),
-    workflowRuns(gh, owner, repo, 'fpga', `${query}&per_page=50`),
+    // Not only successes: a failed viewer job makes GitHub call the whole run a failure.
+    workflowRuns(gh, owner, repo, 'gds', `${query}&status=completed&per_page=20`),
+    workflowRuns(gh, owner, repo, 'fpga', `${query}&status=success&per_page=50`),
   ]);
   const built = new Set(fpga?.runs.map((r) => r.head_sha));
   const shas = new Set(gds?.runs.map((r) => r.head_sha).filter((sha) => sha !== skip && built.has(sha)));
@@ -118,7 +119,7 @@ export async function publicRepo(gh: GitHub, owner: string, repo: string) {
 export async function getRepoStatus(gh: GitHub, askedOwner: string, askedRepo: string): Promise<CheckedRepo> {
   const { owner, repo, branch } = await publicRepo(gh, askedOwner, askedRepo);
   // Everything after this asks about one commit, even if somebody pushes meanwhile.
-  const { sha } = await gh.json<{ sha: string }>(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`);
+  const sha = await gh.newestCommit(owner, repo, branch);
   const latest = await getCommitStatus(gh, owner, repo, sha);
   const olderReady = latest.ready ? null : await findOlderReady(gh, owner, repo, branch, sha);
   return { owner, repo, latest, olderReady };

@@ -22,6 +22,8 @@ export interface Running {
 export function Controls(props: {
   board: Board;
   running: Running;
+  /** A new clock is being set or saved. */
+  busy: boolean;
   onClock: (wantHz: number) => Promise<void>;
   onProblem: (message: string) => void;
 }) {
@@ -102,7 +104,7 @@ export function Controls(props: {
       <form class="clock" onSubmit={setClock}>
         <label for="clock">Clock</label>
         <input id="clock" value={clockText()} onInput={(e) => setClockText(e.currentTarget.value)} autocomplete="off" />
-        <button type="submit">Set clock</button>
+        <button type="submit" disabled={props.busy}>Set clock</button>
         <button type="button" disabled={props.running.clock.setHz > 0} onClick={() => act(() => props.board.stepClock())}>Step once</button>
         <button type="button" onClick={() => act(() => props.board.reset())}>Reset</button>
       </form>

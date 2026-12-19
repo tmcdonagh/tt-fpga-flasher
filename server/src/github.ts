@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ApiError } from '../../shared/types.ts';
+import { Turns } from './turns.ts';
 
 export class FlasherError extends Error {
   constructor(readonly code: ApiError['code'], message: string, readonly retryAt?: string) {
@@ -9,7 +11,11 @@ export class FlasherError extends Error {
 const API = 'https://api.github.com';
 const TIMEOUT_MS = 15_000;
 const MAX_REPLIES = 500;
+const MAX_REPLY_BYTES = 5 * 1024 * 1024;
 const MAX_REPLY_CHARS = 20_000_000;
+
+/** Counts the questions that use up our hourly limit, for whoever caused them. */
+export const spending = new AsyncLocalStorage<{ spent: number }>();
 
 /** Reads a body, giving up as soon as it passes the limit. */
 async function readLimited(res: Response, maxBytes: number): Promise<Uint8Array> {
@@ -40,30 +46,51 @@ export class GitHub {
   /** Past replies. GitHub's "not modified" answers don't count against the hourly limit. */
   private readonly replies = new Map<string, { etag: string; text: string }>();
   private replyChars = 0;
+  private readonly turns = new Turns(10, 200);
 
   constructor(opts: { token: string; fetch?: typeof fetch }) {
     this.token = opts.token;
     this.fetch = opts.fetch ?? fetch;
   }
 
-  /** Reads an API path. Throws `not_found`, `github_busy` or `github_down`. */
+  /** Reads an API path. Throws `not_found`, `github_busy`, `github_down` or `slow_down`. */
   async json<T>(path: string): Promise<T> {
-    const known = this.replies.get(path);
-    const res = await this.ask(path, known ? { 'if-none-match': known.etag } : {});
-    if (res.status === 304 && known) {
-      this.remember(path, known);
-      return JSON.parse(known.text) as T;
-    }
-    this.refuse(res);
+    const text = await this.text(path);
     try {
-      const text = await res.text();
-      const value = JSON.parse(text) as T;
-      const etag = res.headers.get('etag');
-      if (etag) this.remember(path, { etag, text });
-      return value;
+      return JSON.parse(text) as T;
     } catch {
       throw down();
     }
+  }
+
+  /** The newest commit of a branch, without the list of changes GitHub would add. */
+  async newestCommit(owner: string, repo: string, branch: string): Promise<string> {
+    const sha = (await this.text(`/repos/${owner}/${repo}/commits/${encodeURIComponent(branch)}`, 'application/vnd.github.sha')).trim();
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw down();
+    return sha;
+  }
+
+  private text(path: string, accept?: string): Promise<string> {
+    return this.turns.take(async () => {
+      const known = this.replies.get(path);
+      const res = await this.ask(path, { ...(accept && { accept }), ...(known && { 'if-none-match': known.etag }) });
+      if (res.status === 304 && known) {
+        this.remember(path, known);
+        return known.text;
+      }
+      const spender = spending.getStore();
+      if (spender) spender.spent++;
+      this.refuse(res);
+      let text: string;
+      try {
+        text = new TextDecoder().decode(await readLimited(res, MAX_REPLY_BYTES));
+      } catch {
+        throw down();
+      }
+      const etag = res.headers.get('etag');
+      if (etag) this.remember(path, { etag, text });
+      return text;
+    });
   }
 
   /** Downloads an Action's output. The file lives on another host, which must not see the token. */

@@ -11,6 +11,7 @@ class _FF:
     config = '/config.ini'
     backup = '/config.ini.flasher-bak'
     file = None
+    checked = False  # the .part file is complete, checked and running
     hz = 0
     limit = 0
 
@@ -40,6 +41,8 @@ def _ff_begin(path):
         os.mkdir('/bitstreams')
     if _FF.file:
         _FF.file.close()
+    if path == _FF.part:
+        _FF.checked = False
     _FF.file = open(path, 'wb')
 
 
@@ -71,6 +74,7 @@ def _ff_load(hz, limit):
     tt.apply_configs = False
     tt.shuttle.enable(_FFDesign)
     tt.uio_oe_pico.value = 0
+    _FF.checked = True
     _FF.hz, _FF.limit = hz, limit
     _ff_reset()
 
@@ -141,6 +145,9 @@ def _ff_keep():
         os.rename(_FF.backup + '.part', _FF.backup)
     # Both files are complete and checked. Renaming replaces the old ones at once.
     # When only the clock of a kept design changes, there is no new design to move.
-    if _ff_exists(_FF.part) or not _ff_exists(_FF.kept):
+    if _FF.checked:
         os.rename(_FF.part, _FF.kept)
+        _FF.checked = False
+    elif not _ff_exists(_FF.kept):
+        raise ValueError('no design to keep')
     os.rename(_FF.config + '.part', _FF.config)

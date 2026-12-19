@@ -2,11 +2,13 @@ import type { CommitStatus, DesignInfo, RepoStatus } from '../../shared/types.ts
 import { readBundle, type Bundle } from './bundle.ts';
 import type { BundleCache, BundleKey, StoredDesign } from './cache.ts';
 import { FlasherError, type GitHub } from './github.ts';
+import { Turns } from './turns.ts';
 import type { Wokwi, WokwiClock } from './wokwi.ts';
 import { getCommitStatus, getRepoStatus, publicRepo, type CheckedCommit } from './status.ts';
 
 const MAX_ZIP = 20 * 1024 * 1024;
 const WOKWI_PAUSE_MS = 60_000;
+const BAD_FILE_MS = 10 * 60_000;
 const DOWNLOADS_AT_ONCE = 2;
 const REUSE_MS = 15_000;
 const MAX_REMEMBERED = 1000;
@@ -15,9 +17,11 @@ const MAX_REMEMBERED = 1000;
 export class Flasher {
   private readonly answers = new Map<string, { until: number; status: Promise<RepoStatus> }>();
   private readonly fetching = new Map<string, Promise<Bundle>>();
-  private downloading = 0;
-  private wokwiPausedUntil = 0;
-  private readonly waiting: (() => void)[] = [];
+  private readonly downloads = new Turns(DOWNLOADS_AT_ONCE, 50);
+  /** Artifacts that turned out to be unusable, so they aren't fetched over and over. */
+  private readonly badFiles = new Map<number, { until: number; problem: FlasherError }>();
+  /** Until when not to ask Wokwi, per project; '' is Wokwi as a whole. */
+  private readonly wokwiPauses = new Map<string, number>();
 
   constructor(private readonly github: GitHub, private readonly cache: BundleCache, private readonly wokwi: Wokwi, private readonly now: () => number) {}
 
@@ -57,8 +61,13 @@ export class Flasher {
     const { latest } = live;
     const ready = latest.ready ? latest : live.olderReady;
     if (ready) {
-      const { info } = await this.fetchBundle(live.owner, live.repo, ready);
-      return { ...found, latest: shown(latest), olderReady: latest.ready ? null : shown(ready), design: info };
+      try {
+        const { info } = await this.fetchBundle(live.owner, live.repo, ready);
+        return { ...found, latest: shown(latest), olderReady: latest.ready ? null : shown(ready), design: info };
+      } catch (e) {
+        // Trouble with an older commit's file must not hide how the newest one did.
+        if (latest.ready || !(e instanceof FlasherError)) throw e;
+      }
     }
 
     // GitHub deletes these files after 90 days; a copy we checked earlier is still good.
@@ -87,7 +96,7 @@ export class Flasher {
     const work = (async () => {
       const stored = await this.cached(key);
       if (stored) return stored;
-      const downloaded = await this.inTurn(async () => readBundle(await this.github.artifactZip(owner, repo, artifactId, MAX_ZIP)));
+      const downloaded = await this.download(owner, repo, artifactId);
       const bundle = await this.addClock(downloaded);
       await this.cache.put(key, bundle, shown(commit));
       return bundle;
@@ -97,6 +106,17 @@ export class Flasher {
       return await work;
     } finally {
       this.fetching.delete(name);
+    }
+  }
+
+  private async download(owner: string, repo: string, artifactId: number): Promise<Bundle> {
+    const bad = this.badFiles.get(artifactId);
+    if (bad && this.now() < bad.until) throw bad.problem;
+    try {
+      return await this.downloads.take(async () => readBundle(await this.github.artifactZip(owner, repo, artifactId, MAX_ZIP)));
+    } catch (e) {
+      if (e instanceof FlasherError && e.code === 'bad_bundle') remember(this.badFiles, artifactId, { until: this.now() + BAD_FILE_MS, problem: e });
+      throw e;
     }
   }
 
@@ -128,25 +148,21 @@ export class Flasher {
   }
 
   private async askWokwi(wokwiId: string): Promise<WokwiClock> {
-    // A silent Wokwi costs its full timeout, so one visitor a minute finds out for everybody.
-    if (this.now() < this.wokwiPausedUntil) return { clockHz: 0, clockFrom: 'unreachable' };
-    const clock = await this.wokwi.clock(wokwiId);
-    if (clock.clockFrom === 'unreachable') this.wokwiPausedUntil = this.now() + WOKWI_PAUSE_MS;
-    return clock;
+    const paused = (what: string) => this.now() < (this.wokwiPauses.get(what) ?? 0);
+    if (paused('') || paused(wokwiId)) return { clockHz: 0, clockFrom: 'unreachable' };
+    const { clockHz, clockFrom, outage } = await this.wokwi.clock(wokwiId);
+    // A silent Wokwi costs its full timeout, so one visitor a minute finds out for
+    // everybody. Trouble with one project only pauses that project.
+    if (clockFrom === 'unreachable') remember(this.wokwiPauses, outage ? '' : wokwiId, this.now() + WOKWI_PAUSE_MS);
+    return { clockHz, clockFrom };
   }
+}
 
-  private async inTurn<T>(work: () => Promise<T>): Promise<T> {
-    if (this.downloading >= DOWNLOADS_AT_ONCE) await new Promise<void>((go) => this.waiting.push(go));
-    else this.downloading++;
-    try {
-      return await work();
-    } finally {
-      // Hand the slot straight to the next in line, or give it up.
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.downloading--;
-    }
-  }
+/** Adds to a list that forgets its oldest entries. */
+function remember<K, V>(list: Map<K, V>, key: K, value: V) {
+  list.delete(key);
+  list.set(key, value);
+  if (list.size > MAX_REMEMBERED) list.delete(list.keys().next().value!);
 }
 
 /** Leaves out what is only for us. */

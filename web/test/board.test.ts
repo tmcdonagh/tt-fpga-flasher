@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Board } from '../src/board/board';
 import { FakeBoard, type FakeOptions } from './fakeBoard';
 
@@ -123,7 +123,37 @@ describe('keeping', () => {
   });
 });
 
+describe('two jobs at once', () => {
+  test('a design still being copied never becomes the startup design', async () => {
+    const b = await connect();
+    const { setHz } = await load(b, 1);
+    await b.keepAfterPowerOff(setHz);
+    const saving = b.keepAfterPowerOff((await b.setClock(50, LIMIT)).setHz);
+    const loading = load(b, 2);
+    await Promise.all([saving, loading]);
+    await fake.powerCycle();
+    expect(fake.lastBoot()).toEqual(['boot', 'tt_um_web_flasher', sha(design(1)), '50']);
+  });
+  test('a cut-off copy is not kept by a later save', async () => {
+    const b = await connect();
+    await b.keepAfterPowerOff((await load(b, 1)).setHz);
+    await expect(b.load(design(2), 'f'.repeat(64), { wantHz: 1000, limit: LIMIT }, () => {})).rejects.toThrow(/damaged/);
+    await b.keepAfterPowerOff(1000);
+    expect(sha(fake.read(SLOT))).toBe(sha(design(1)));
+  });
+});
+
 describe('losing the board', () => {
+  test('a board that stops taking data counts as lost', async () => {
+    const b = await connect();
+    const lost = new Promise<void>((r) => b.onLost(r));
+    fake.stall = true;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const asked = expect(b.readPins()).rejects.toThrow(/disconnected|answer/);
+    await vi.advanceTimersByTimeAsync(11_000);
+    await asked; await lost;
+    vi.useRealTimers();
+  });
   test('pulling the cable mid-copy keeps the old design, and reconnecting works', async () => {
     let b = await connect();
     await b.keepAfterPowerOff((await load(b, 1)).setHz);
