@@ -6,7 +6,8 @@ if [ -z "$SERVER" ]; then
   echo "Set SERVER in /etc/tt-box.conf first."
   exit 78
 fi
+# The default key exchange keeps a Pi 3 busy for four seconds.
 exec /usr/bin/ssh -N -T -F none -p "$PORT" -i /etc/tt-box/key \
   -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/tt-box/server_key -o HostKeyAlias=server \
-  -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ExitOnForwardFailure=yes \
+  -o KexAlgorithms=curve25519-sha256 -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ExitOnForwardFailure=yes \
   -R 8765:127.0.0.1:8765 -L 127.0.0.1:1935:video:1935 "box@$SERVER"
