@@ -2,7 +2,7 @@
 
 Needs Docker with Compose, a domain name pointing at the machine, and ports 80 and 443 open.
 
-1. Create a GitHub token that can read public repos and nothing else.
+1. Create a fine-grained GitHub token with access to public repositories and no other permissions. It was confirmed on 2026-12-19 that this is enough to download other people's builds.
 2. Save it as `deploy/secrets/github_token`, readable by the container's user (id 1000):
    `sudo chown 1000 deploy/secrets/github_token && sudo chmod 400 deploy/secrets/github_token`
 3. Start it: `cd deploy && SITE_ADDRESS=flash.example.org docker compose up -d --build`
