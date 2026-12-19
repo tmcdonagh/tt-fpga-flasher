@@ -15,7 +15,8 @@ export interface Bundle {
 const KB = 1024;
 const INFO = 'info.yaml';
 const LOG = 'build/02-nextpnr.log';
-const MAX_INFO = 64 * KB;
+/** Real ones are about 5 KB, and reading a tangled one gets slow. */
+const MAX_INFO = 32 * KB;
 const MAX_LOG = 5 * KB * KB;
 const MAX_BIN = 256 * KB;
 /** A bitstream for this FPGA is about 104 KB; anything tiny is a fragment. */
