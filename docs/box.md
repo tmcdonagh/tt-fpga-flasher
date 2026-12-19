@@ -62,7 +62,7 @@ The Pi's key can offer the board and send video. It gets no shell and no other a
 
 1. Put `server ` followed by the server's host key in `/etc/tt-box/server_key`, so the Pi can't be fooled by another server.
 2. `sudo systemctl restart tt-box-link fpgas-cam`
-3. When it works, protect the card against power cuts: `sudo raspi-config nonint enable_overlayfs && sudo reboot`. From then on every change is gone after a restart.
+3. When it works, protect the card against power cuts: `sudo raspi-config nonint enable_bootro `sudo raspi-config nonint enable_overlayfs && sudo reboot`. From then`sudo raspi-config nonint enable_overlayfs && sudo reboot`. From then sudo raspi-config nonint enable_overlayfs `sudo raspi-config nonint enable_overlayfs && sudo reboot`. From then`sudo raspi-config nonint enable_overlayfs && sudo reboot`. From then sudo reboot`. From then on every change is gone after a restart.
 
 To change something later, such as adding a Wi-Fi network: `sudo raspi-config nonint disable_overlayfs && sudo reboot`, make the change, then do step 3 again.
 
