@@ -58,6 +58,9 @@ export class Board {
     });
   }
 
+  /** Keeps settings saved for an earlier design off the next temporary load. */
+  async prepareLoad() { await this.repl.run('tt.apply_configs = False'); }
+
   /** Lets the page set the inputs, or gives them back to the board's switches. */
   async setPageInputs(on: boolean) { await this.repl.run(`_ff_inputs(${on ? 'True' : 'False'})`); }
   async writeInputs(value: number) { await this.repl.run(`tt.ui_in.value = ${value & 255}`); }

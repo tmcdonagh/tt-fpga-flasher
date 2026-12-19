@@ -52,6 +52,29 @@ export interface RepoStatus {
   saved: boolean;
 }
 
+export interface BoxState {
+  online: boolean;
+  board: 'ready' | 'missing' | 'not_fpga';
+  loading: { title: string } | null;
+  running: {
+    title: string;
+    repo: string;
+    sha: string;
+    clock: { setHz: number; actualHz: number };
+    wantHz: number;
+    limit: ClockLimit;
+  } | null;
+  pins: { inputs: number; outputs: number } | null;
+  problem: string | null;
+}
+
+export interface BoxView {
+  name: string;
+  online: boolean;
+  role: 'owner' | 'guest' | null;
+  locked: boolean;
+}
+
 export interface ApiError {
   code:
     | 'bad_link' | 'wokwi_link' | 'not_found' | 'github_busy' | 'github_down'

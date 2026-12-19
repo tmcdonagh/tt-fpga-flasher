@@ -1,1 +1,1 @@
-{ "extends": "../tsconfig.base.json", "compilerOptions": { "lib": ["ES2023"], "types": ["node"] }, "include": ["src", "test", "../shared"] }
+{ "extends": "../tsconfig.base.json", "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"], "types": ["node", "vite/client", "w3c-web-serial"] }, "include": ["src", "test", "../shared"] }
