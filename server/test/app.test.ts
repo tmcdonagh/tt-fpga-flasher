@@ -30,7 +30,7 @@ let dir: string, repo: FakeRepo, fake: FakeGitHub, now: number, logs: string[];
 let wokwiFetch: ReturnType<typeof vi.fn<typeof fetch>>;
 let app: ReturnType<typeof createApp>;
 const start = () => createApp({
-  github: new GitHub({ token: TOKEN, fetch: fake.fetch }),
+  github: new GitHub({ token: TOKEN, fetch: fake.fetch, now: () => now }),
   cache: new BundleCache({ dir, maxBytes: 10_000_000, minFreeBytes: 0 }),
   wokwi: new Wokwi({ fetch: wokwiFetch }),
   examples: ['tmcdonagh/tt26d-guitar-pedal'], trustProxy: true, now: () => now,
@@ -83,6 +83,15 @@ describe('repo status', () => {
     repo.workflows['gds.yaml']![0]!.jobs!.viewer = 'failure';
     repo.head = SHA_B;
     expect(await (await status()).json()).toMatchObject({ latest: { ready: false }, olderReady: { sha: SHA_A } });
+  });
+  test('looks past several newer failures for the older ready commit', async () => {
+    repo.head = SHA_B;
+    for (let i = 0; i < 8; i++) {
+      const sha = String(i).repeat(40);
+      repo.workflows['gds.yaml']!.unshift({ id: 100 + i, sha, conclusion: 'failure', jobs: { gds: 'failure' } });
+      repo.workflows['fpga.yaml']!.unshift({ id: 200 + i, sha, artifacts: [{ id: 300 + i, name: 'fpga_bitstream' }] });
+    }
+    expect(await (await status()).json()).toMatchObject({ olderReady: { sha: SHA_A } });
   });
   test('an older commit with a bad file does not hide the newest one', async () => {
     repo.workflows['gds.yaml']!.unshift({ id: 9, sha: SHA_B, conclusion: 'failure', jobs: { gds: 'failure' } });
@@ -232,6 +241,7 @@ describe('bitstream', () => {
     fake.zips.set(77, strToU8('not a zip'));
     expect((await file()).status).toBe(422);
     fake.zips.set(77, ZIP);
+    now += 60_000;
     down();
     expect((await file()).status).toBe(502);
   });
@@ -300,17 +310,52 @@ describe('saying no', () => {
   test("one visitor can't spend everybody's GitHub questions", async () => {
     const before = fake.requests.length;
     let last = 200;
-    for (let i = 0; i < 2000 && last !== 429; i++) {
+    for (let i = 0; i < 2000 && last !== 503; i++) {
       if (i % 400 === 399) now += 60_000;
       last = (await status(`made/up${i}`)).status;
     }
-    expect(last).toBe(429);
-    expect(fake.requests.length - before).toBeLessThanOrEqual(1201);
+    expect(last).toBe(503);
+    expect(fake.requests.length - before).toBeLessThanOrEqual(1510);
     now += 60_000;
-    expect((await status('made/up-again')).status).toBe(429);
+    const refused = await status('made/up-again');
+    expect(await refused.json()).toMatchObject({ code: 'github_busy', retryAt: expect.any(String) });
     expect((await status(PEDAL, '2.2.2.2')).status).toBe(200);
     now += 60 * 60_000;
     expect((await status('made/up-later')).status).toBe(404);
+  });
+  test('a connection that used up its share still gets stored designs, and spoils nothing for others', async () => {
+    await status();
+    for (let i = 0; i < 1600; i++) { if (i % 400 === 399) now += 60_000; await status(`made/up${i}`); }
+    now += 60_000;
+    expect(await (await status()).json()).toMatchObject({ saved: true, design: { title: 'Pedal' } });
+    expect((await file()).status).toBe(200);
+    expect((await app.request('/api/examples', { headers: { 'x-forwarded-for': '1.1.1.1' } })).status).toBe(200);
+    expect(await (await status(PEDAL, '2.2.2.2')).json()).toMatchObject({ saved: false });
+  });
+  test('a class of 40 waiting on repos without an FPGA Action is not refused', async () => {
+    for (let i = 0; i < 40; i++) {
+      const r = pedalRepo();
+      r.fullName = `class/s${i}`;
+      delete r.workflows['fpga.yaml'];
+      Object.assign(r.workflows['gds.yaml']![0]!, { status: 'in_progress', conclusion: null });
+      fake.repos[r.fullName] = r;
+    }
+    for (let t = 0; t < 60 * 60; t += 20) {
+      now += 20_000;
+      const all = await Promise.all(Array.from({ length: 40 }, (_, i) => status(`class/s${i}`)));
+      expect(new Set(all.map((r) => r.status))).toEqual(new Set([200]));
+    }
+  });
+  test('one busy visitor leaves room for others, and asking again for an unready file is cheap', async () => {
+    repo.workflows['gds.yaml']![0]!.jobs!.gds = 'failure';
+    await file();
+    const n = fake.requests.length;
+    for (let i = 0; i < 20; i++) expect((await file()).status).toBe(409);
+    expect(fake.requests.length).toBe(n);
+    let open = 0, most = 0;
+    fake.override = async () => { most = Math.max(most, ++open); await new Promise((r) => setTimeout(r, 1)); open--; return null; };
+    await Promise.all(Array.from({ length: 100 }, (_, i) => status(`made/up${i}`)));
+    expect(most).toBe(5);
   });
   test('addresses of one IPv6 network count as one visitor', async () => {
     for (let i = 0; i < 600; i++) await status('hello', `2001:db8:1:2::${i.toString(16)}`);

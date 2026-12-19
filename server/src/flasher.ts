@@ -13,9 +13,14 @@ const DOWNLOADS_AT_ONCE = 2;
 const REUSE_MS = 15_000;
 const MAX_REMEMBERED = 1000;
 
+interface RealCommit { owner: string; repo: string; commit: CheckedCommit }
+
+const tooBusy = (e: unknown) => e instanceof FlasherError && (e.code === 'slow_down' || e.code === 'github_busy');
+
 /** Answers "may this repo be flashed?" and hands out files that may. */
 export class Flasher {
   private readonly answers = new Map<string, { until: number; status: Promise<RepoStatus> }>();
+  private readonly commits = new Map<string, { until: number; commit: Promise<RealCommit> }>();
   private readonly fetching = new Map<string, Promise<Bundle>>();
   private readonly downloads = new Turns(DOWNLOADS_AT_ONCE, 50);
   /** Artifacts that turned out to be unusable, so they aren't fetched over and over. */
@@ -29,11 +34,10 @@ export class Flasher {
     const name = `${owner}/${repo}`.toLowerCase();
     const known = this.answers.get(name);
     if (known && known.until > this.now()) return known.status;
-    const status = this.check(owner, repo);
-    this.answers.delete(name);
-    this.answers.set(name, { until: this.now() + REUSE_MS, status });
-    const oldest = this.answers.keys().next().value;
-    if (this.answers.size > MAX_REMEMBERED && oldest) this.answers.delete(oldest);
+    // "Too busy" can be about one visitor, so nobody else should get that answer.
+    const forget = () => this.answers.delete(name);
+    const status = this.check(owner, repo, forget);
+    remember(this.answers, name, { until: this.now() + REUSE_MS, status });
     return status;
   }
 
@@ -41,17 +45,33 @@ export class Flasher {
   async bundle(owner: string, repo: string, sha: string): Promise<Bundle> {
     const stored = await this.cached({ owner, repo, sha });
     if (stored) return stored;
-    const real = await publicRepo(this.github, owner, repo);
-    const commit = await getCommitStatus(this.github, real.owner, real.repo, sha);
-    return this.fetchBundle(real.owner, real.repo, commit);
+    const name = `${owner}/${repo}/${sha}`.toLowerCase();
+    let known = this.commits.get(name);
+    if (!known || known.until <= this.now()) {
+      known = { until: this.now() + REUSE_MS, commit: this.realCommit(owner, repo, sha) };
+      remember(this.commits, name, known);
+    }
+    try {
+      const real = await known.commit;
+      return await this.fetchBundle(real.owner, real.repo, real.commit);
+    } catch (e) {
+      if (tooBusy(e)) this.commits.delete(name);
+      throw e;
+    }
   }
 
-  private async check(owner: string, repo: string): Promise<RepoStatus> {
+  private async realCommit(owner: string, repo: string, sha: string): Promise<RealCommit> {
+    const real = await publicRepo(this.github, owner, repo);
+    return { owner: real.owner, repo: real.repo, commit: await getCommitStatus(this.github, real.owner, real.repo, sha) };
+  }
+
+  private async check(owner: string, repo: string, forget: () => void): Promise<RepoStatus> {
     let live;
     try {
       live = await getRepoStatus(this.github, owner, repo);
     } catch (e) {
-      const unreachable = e instanceof FlasherError && (e.code === 'github_down' || e.code === 'github_busy');
+      const unreachable = tooBusy(e) || (e instanceof FlasherError && e.code === 'github_down');
+      if (tooBusy(e)) forget();
       const stored = unreachable && await this.newest(owner, repo);
       if (!stored) throw e;
       return { owner: stored.owner, repo: stored.repo, latest: stored.commit, olderReady: null, design: stored.info, saved: true };
@@ -66,6 +86,7 @@ export class Flasher {
         return { ...found, latest: shown(latest), olderReady: latest.ready ? null : shown(ready), design: info };
       } catch (e) {
         // Trouble with an older commit's file must not hide how the newest one did.
+        if (tooBusy(e)) forget();
         if (latest.ready || !(e instanceof FlasherError)) throw e;
       }
     }

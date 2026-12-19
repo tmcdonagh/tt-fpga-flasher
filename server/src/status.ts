@@ -22,7 +22,9 @@ async function workflowRuns(gh: GitHub, owner: string, repo: string, name: 'gds'
   for (const file of [`${name}.yaml`, `${name}.yml`]) {
     try {
       const { workflow_runs } = await gh.json<{ workflow_runs: Run[] }>(
-        `/repos/${owner}/${repo}/actions/workflows/${file}/runs?${query}`);
+        `/repos/${owner}/${repo}/actions/workflows/${file}/runs?${query}`,
+        (reply) => ({ workflow_runs: reply.workflow_runs.map(({ id, head_sha, event, status, conclusion, html_url, head_repository }) =>
+          ({ id, head_sha, event, status, conclusion, html_url, head_repository: head_repository && { full_name: head_repository.full_name } })) }));
       const runs = workflow_runs.filter((r) =>
         (r.event === 'push' || r.event === 'workflow_dispatch') &&
         r.head_repository?.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase());
@@ -42,7 +44,8 @@ async function gdsStatus(gh: GitHub, owner: string, repo: string, sha: string): 
   if (!run) return { state: 'never_run', ...none };
   if (run.status !== 'completed') return { ...none, state: 'running', runUrl: run.html_url };
 
-  const { jobs } = await gh.json<{ jobs: Job[] }>(`/repos/${owner}/${repo}/actions/runs/${run.id}/jobs?per_page=100`);
+  const { jobs } = await gh.json<{ jobs: Job[] }>(`/repos/${owner}/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
+    (reply) => ({ jobs: reply.jobs.map(({ name, conclusion }) => ({ name, conclusion })) }));
   const checks = jobs.filter((j) => j.name !== VIEWER_JOB);
   const notPassed = checks.filter((j) => j.conclusion !== 'success');
   // Jobs after a broken one are skipped; naming those too would hide the real cause.
@@ -68,7 +71,8 @@ async function fpgaStatus(gh: GitHub, owner: string, repo: string, sha: string):
 
   const good = found.runs.filter((r) => r.status === 'completed' && r.conclusion === 'success');
   for (const run of good.slice(0, 3)) {
-    const { artifacts } = await gh.json<{ artifacts: Artifact[] }>(`/repos/${owner}/${repo}/actions/runs/${run.id}/artifacts?per_page=100`);
+    const { artifacts } = await gh.json<{ artifacts: Artifact[] }>(`/repos/${owner}/${repo}/actions/runs/${run.id}/artifacts?per_page=100`,
+      (reply) => ({ artifacts: reply.artifacts.map(({ id, name, expired }) => ({ id, name, expired })) }));
     const file = artifacts.find((a) => a.name === ARTIFACT && !a.expired);
     if (file) return result('passed', run, file.id);
   }
@@ -95,7 +99,9 @@ async function findOlderReady(gh: GitHub, owner: string, repo: string, branch: s
   ]);
   const built = new Set(fpga?.runs.map((r) => r.head_sha));
   const shas = new Set(gds?.runs.map((r) => r.head_sha).filter((sha) => sha !== skip && built.has(sha)));
-  for (const sha of [...shas].slice(0, 5)) {
+  for (const sha of [...shas].slice(0, 10)) {
+    // The GDS answer alone rules most of them out.
+    if ((await gdsStatus(gh, owner, repo, sha)).state !== 'passed') continue;
     const status = await getCommitStatus(gh, owner, repo, sha);
     if (status.ready) return status;
   }
@@ -109,7 +115,8 @@ export interface CheckedRepo extends Omit<RepoStatus, 'design' | 'saved' | 'late
 
 /** Refuses private repos, even if our login happens to be able to see them. */
 export async function publicRepo(gh: GitHub, owner: string, repo: string) {
-  const about = await gh.json<{ full_name: string; default_branch: string; private: boolean }>(`/repos/${owner}/${repo}`);
+  const about = await gh.json<{ full_name: string; default_branch: string; private: boolean }>(`/repos/${owner}/${repo}`,
+    (reply) => ({ full_name: reply.full_name, default_branch: reply.default_branch, private: reply.private }));
   if (about.private) throw new FlasherError('not_found', "GitHub can't find that repo. Check the link, and that the repo is public.");
   // GitHub follows renames, so use the name it answers with.
   const [realOwner, realRepo] = about.full_name.split('/') as [string, string];

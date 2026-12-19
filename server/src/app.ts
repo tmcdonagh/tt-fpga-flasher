@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import type { ApiError } from '../../shared/types.ts';
 import type { BundleCache } from './cache.ts';
 import { Flasher } from './flasher.ts';
-import { FlasherError, spending, type GitHub } from './github.ts';
+import { FlasherError, Share, spending, type GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
 import type { Wokwi } from './wokwi.ts';
 
@@ -24,8 +24,6 @@ const HTTP_STATUS = {
 
 /** Enough for a full classroom behind one internet connection. */
 const REQUESTS_PER_MINUTE = 600;
-/** GitHub answers us 5000 times an hour; unchanged replies are free. One visitor gets a part of that. */
-const QUESTIONS_PER_HOUR = 1200;
 const MAX_VISITORS = 10_000;
 
 export function createApp({ github, cache, wokwi, examples, trustProxy = false, now = Date.now }: AppDeps) {
@@ -42,7 +40,7 @@ export function createApp({ github, cache, wokwi, examples, trustProxy = false, 
 
   let minute = 0;
   const seen = new Map<string, number>();
-  const tabs = new Map<string, { spent: number; until: number }>();
+  const shares = new Map<string, Share>();
   app.use('/api/*', async (c, next) => {
     const thisMinute = Math.floor(now() / 60_000);
     if (thisMinute !== minute || seen.size > MAX_VISITORS) {
@@ -54,17 +52,14 @@ export function createApp({ github, cache, wokwi, examples, trustProxy = false, 
     seen.set(visitor, count);
     if (count > REQUESTS_PER_MINUTE) throw new FlasherError('slow_down', 'Too many requests from your connection. Wait a minute and try again.');
 
-    let tab = tabs.get(visitor);
-    if (!tab || tab.until <= now()) {
-      tab = { spent: 0, until: now() + 3600_000 };
-      tabs.delete(visitor);
-      tabs.set(visitor, tab);
-      if (tabs.size > MAX_VISITORS) tabs.delete(tabs.keys().next().value!);
+    let share = shares.get(visitor);
+    if (!share || share.until <= now()) {
+      share = new Share(now() + 3600_000);
+      shares.delete(visitor);
+      shares.set(visitor, share);
+      if (shares.size > MAX_VISITORS) shares.delete(shares.keys().next().value!);
     }
-    if (tab.spent >= QUESTIONS_PER_HOUR) {
-      throw new FlasherError('slow_down', 'Your connection has checked a lot of projects. Try again later.', new Date(tab.until).toISOString());
-    }
-    await spending.run(tab, next);
+    await spending.run(share, next);
   });
 
   app.get('/healthz', (c) => c.json({ ok: true }));
