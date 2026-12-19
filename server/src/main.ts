@@ -32,11 +32,13 @@ const box = env.BOX_PI_URL ? (() => {
   if (!env.BOX_OWNER_CODE_FILE || !env.BOX_VIDEO_URL) throw new Error('Set BOX_OWNER_CODE_FILE and BOX_VIDEO_URL with BOX_PI_URL.');
   const ownerCode = readFileSync(env.BOX_OWNER_CODE_FILE, 'utf8').trim();
   if (!ownerCode) throw new Error('The box owner code file is empty.');
+  const dir = env.BOX_DATA_DIR ?? '.cache/box';
+  const access = new Access({ file: join(dir, 'access.json'), ownerCode });
   return {
     name: env.BOX_NAME ?? 'FPGA box',
     box: new Box({ piUrl: env.BOX_PI_URL }),
-    access: new Access({ file: join(env.BOX_DATA_DIR ?? '.cache/box', 'access.json'), ownerCode }),
-    video: new Video({ url: env.BOX_VIDEO_URL }),
+    access,
+    video: new Video({ url: env.BOX_VIDEO_URL, file: join(dir, 'video.json') }),
     public: env.BOX_PUBLIC === '1',
   };
 })() : undefined;

@@ -15,7 +15,7 @@ DAEMON = os.environ.get("DAEMON", "http://127.0.0.1:8765")
 REPORT = Path(os.environ.get("REPORT", "/run/fpgas-online/verify.json"))
 OURS = "tt-box-report"
 BANNER = b"raw REPL; CTRL-B to exit\r\n>"
-QUESTION = "print('@@' + (type(tt.shuttle).__name__ if globals().get('tt') else 'none'))"
+QUESTION = "print('@@box:' + (type(tt.shuttle).__name__ if globals().get('tt') else 'none'))"
 
 
 def already_reported(serial):
@@ -45,7 +45,7 @@ async def ask(session):
             await ws.send_bytes(b"\r\x03\x03\x01")
             await until(ws, buf, BANNER, 5)
             await ws.send_bytes(QUESTION.encode() + b"\x04")
-            await until(ws, buf, b"@@", 5)
+            await until(ws, buf, b"@@box:", 5)
             kind = (await until(ws, buf, b"\r\n", 5)).decode()
             await until(ws, buf, b"\x04>", 5)
             if kind != "none" or attempt:
@@ -77,6 +77,8 @@ async def main():
         kind = await ask(session)
         if kind == "none":
             sys.exit("The board's software didn't start.")
+        if not kind.isidentifier():
+            sys.exit("The board's answer got mixed up with another program's.")
     chip = "fpga" if kind == "FPGAMux" else "chip"
     report = {"schema_version": 2, "written_by": OURS, "boards": [{
         "board": "tt", "variant": "tt-fpga" if chip == "fpga" else "tt", "found": {"serial": serial},

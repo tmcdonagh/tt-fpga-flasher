@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import type { Role } from './access.ts';
 
 interface Stream {
@@ -18,10 +19,14 @@ export class VideoError extends Error {
 export class Video {
   private readonly streams = new Map<string, Stream>();
   private readonly sessions = new Map<string, Session>();
+  /** Sessions that must end but that the video server hasn't confirmed ending. */
+  private readonly ending = new Set<string>();
   private readonly fetch: typeof fetch;
 
-  constructor(private readonly opts: { url: string; fetch?: typeof fetch }) {
+  constructor(private readonly opts: { url: string; file?: string; fetch?: typeof fetch }) {
     this.fetch = opts.fetch ?? fetch;
+    // The video server keeps showing the room to viewers from before our restart.
+    for (const address of this.saved()) void this.remove(address);
   }
 
   openStream(role: Role | null, close: () => void) {
@@ -52,7 +57,9 @@ export class Video {
 
   async offer(streamId: string, sdp: string) {
     if (!this.streams.has(streamId)) throw new VideoError('closed', 'This live stream is no longer active.');
-    if (this.sessions.size >= 20) throw new VideoError('full', 'All 20 video places are in use. Try again when someone leaves.');
+    const others = [...this.sessions.values()].filter((s) => s.stream !== streamId).length;
+    if (others >= 20) throw new VideoError('full', 'All 20 video places are in use. Try again when someone leaves.');
+    for (const [old, { stream }] of this.sessions) if (stream === streamId) this.end(old, streamId); // One each.
     const id = randomUUID();
     const owned: Session = { stream: streamId };
     this.sessions.set(id, owned);
@@ -74,6 +81,7 @@ export class Video {
         throw new VideoError('closed', 'This live stream is no longer active.');
       }
       owned.address = address;
+      this.save();
       return { id, sdp: answer };
     } catch (e) {
       this.sessions.delete(id);
@@ -91,10 +99,35 @@ export class Video {
   }
 
   private async remove(address: string) {
-    try {
-      await this.fetch(address, { method: 'DELETE', signal: AbortSignal.timeout(5000) });
-    } catch {
-      // mediamtx also forgets a session whose WebRTC peer has gone.
+    this.ending.add(address);
+    this.save();
+    for (let tries = 0; tries < 120; tries++) {
+      try {
+        const res = await this.fetch(address, { method: 'DELETE', signal: AbortSignal.timeout(5000) });
+        await res.body?.cancel().catch(() => {});
+        if (res.ok || res.status === 404) break;
+      } catch {
+        // Not reachable now; a viewer who was cut off must not stay because of that.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5000).unref());
     }
+    this.ending.delete(address);
+    this.save();
+  }
+
+  private saved(): string[] {
+    if (!this.opts.file) return [];
+    try {
+      const all = JSON.parse(readFileSync(this.opts.file, 'utf8')) as unknown;
+      return Array.isArray(all) ? all.filter((a) => typeof a === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private save() {
+    if (!this.opts.file) return;
+    const all = [...this.ending, ...[...this.sessions.values()].flatMap((s) => s.address ?? [])];
+    writeFileSync(this.opts.file, JSON.stringify(all), { mode: 0o600 });
   }
 }

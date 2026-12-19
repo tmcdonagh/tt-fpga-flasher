@@ -7,9 +7,10 @@ fi
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   udevadm control --reload || true
-  systemctl enable --now fpgas-tt.service
+  systemctl enable fpgas-tt.service
+  systemctl restart fpgas-tt.service
   systemctl enable fpgas-cam.service tt-box-link.service
-  systemctl restart tt-box-link.service fpgas-cam.service || true
+  systemctl restart --no-block tt-box-link.service fpgas-cam.service || true
   systemctl start --no-block tt-box-report.service
 fi
 echo "This Pi's key, for pi_keys on the server:"

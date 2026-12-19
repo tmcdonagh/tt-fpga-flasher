@@ -39,7 +39,8 @@ code {
 
 /* Forms and keyboard focus */
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -190,8 +191,17 @@ progress {
 }
 
 .clock input {
-  width: 130px;
+  width: 110px;
   padding: 7px 10px;
+}
+
+.clock-speed {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.clock select {
+  padding: 7px 8px;
 }
 
 @media (max-width: 520px) {
@@ -239,6 +249,8 @@ h1 {
   letter-spacing: .01em;
 }
 
+input[type=number],
+select,
 input:not([type]) {
   border: 2px solid var(--ink);
   border-radius: 3px;
@@ -438,10 +450,6 @@ h2 {
 
 .box-running .bits-name {
   flex-basis: 180px;
-}
-
-.box-reset {
-  margin: 4px 0 14px;
 }
 
 .switch.on {

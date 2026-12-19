@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export type Role = 'owner' | 'guest';
@@ -80,8 +80,10 @@ export class Access {
 
   private write(saved: Saved) {
     mkdirSync(dirname(this.opts.file), { recursive: true });
-    writeFileSync(this.opts.file, JSON.stringify(saved), { mode: 0o600 });
-    chmodSync(this.opts.file, 0o600);
+    // Renamed into place, so losing power halfway can't leave half a file.
+    const part = `${this.opts.file}.part`;
+    writeFileSync(part, JSON.stringify(saved), { mode: 0o600, flush: true });
+    renameSync(part, this.opts.file);
   }
 }
 

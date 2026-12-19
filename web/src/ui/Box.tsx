@@ -1,9 +1,10 @@
 import qrcode from 'qrcode-generator';
-import { createEffect, createMemo, createSignal, Index, onCleanup, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, Index, onCleanup, onMount, Show } from 'solid-js';
 import type { BoxEvent } from '../../../shared/types.ts';
 import { boxApi, BoxApiProblem, openBoxEvents, type BoxApi, type OpenBoxEvents } from './boxApi.ts';
 import { connectCamera, type CameraAttempt, type ConnectCamera } from './boxVideo.ts';
-import { clockNote, formatHz, parseHz } from './messages.ts';
+import { ClockForm } from './ClockForm.tsx';
+import { clockNote, formatHz } from './messages.ts';
 import { RepoCheck, type RepoCheckValue } from './RepoCheck.tsx';
 
 const BITS = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -32,7 +33,6 @@ export function Box(props: BoxProps) {
   const [guestCode, setGuestCode] = createSignal('');
   const [loadingHere, setLoadingHere] = createSignal(false);
   const [acting, setActing] = createSignal(false);
-  const [clockText, setClockText] = createSignal('');
   const [cameraProblem, setCameraProblem] = createSignal('Connecting to the camera…');
 
   const role = () => info()?.role ?? null;
@@ -83,6 +83,12 @@ export function Box(props: BoxProps) {
     } catch (e) {
       if (!alive || camera !== attempt || generation !== cameraGeneration) return;
       const message = text(e);
+      if ((e as { status?: number })?.status === 403) {
+        // The server no longer knows this stream; a new one starts the video again.
+        stopEvents();
+        startEvents();
+        return;
+      }
       stopCamera();
       setCameraProblem(message || 'Connecting to the camera…');
       scheduleCamera();
@@ -190,6 +196,7 @@ export function Box(props: BoxProps) {
     setEntryProblem('');
     try {
       await api.enter(code);
+      stopEvents(); // It may have been opened with less access.
       await refresh();
     } catch (e) {
       setEntryProblem(text(e));
@@ -225,11 +232,6 @@ export function Box(props: BoxProps) {
     stopEvents();
   });
 
-  createEffect(() => {
-    const hz = running()?.clock.setHz;
-    if (hz !== undefined) setClockText(hz > 0 ? formatHz(hz) : '0');
-  });
-
   const act = async (work: () => Promise<unknown>) => {
     setProblem('');
     setActing(true);
@@ -252,22 +254,13 @@ export function Box(props: BoxProps) {
       setLoadingHere(false);
     }
   });
-  const setClock = (e: Event) => {
-    e.preventDefault();
-    const hz = parseHz(clockText());
-    if (hz === null) {
-      setProblem('Type a clock speed like 10 Hz, 1.5 kHz or 12 MHz, or 0 to stop it.');
-      return;
-    }
-    void act(() => api.clock(hz));
-  };
   const renew = () => act(async () => {
     if (!window.confirm('Everyone using the old code is cut off.')) return;
     setGuestCode(await api.renew());
   });
   const note = () => {
     const now = running();
-    return now ? clockNote(now.wantHz, now.limit, now.clock.actualHz) : '';
+    return now ? clockNote(now.wantHz, now.limit, now.clock.actualHz, now.clockFrom, now.designHz) : '';
   };
   const loadingTitle = () => current()?.loading?.title ?? (loadingHere() ? repository?.status()?.design?.title : undefined);
 
@@ -322,12 +315,10 @@ export function Box(props: BoxProps) {
                 </div>
               </div>
               <Show when={canControl()}>
-                <div class="box-reset"><button type="button" disabled={acting()} onClick={() => void act(() => api.reset())}>Reset</button></div>
-                <form class="clock" onSubmit={setClock}>
-                  <label for="clock">Clock</label>
-                  <input id="clock" value={clockText()} onInput={(e) => setClockText(e.currentTarget.value)} autocomplete="off" />
-                  <button type="submit" disabled={acting()}>Set clock</button>
-                </form>
+                <ClockForm setHz={now().clock.setHz} busy={acting() || !!current()!.loading} onProblem={setProblem}
+                  onClock={(hz) => void act(() => api.clock(hz))}
+                  onStep={() => void act(() => api.step())}
+                  onReset={() => void act(() => api.reset())} />
                 <Show when={note()}><p class="note">{note()}</p></Show>
               </Show>
             </section>

@@ -46,18 +46,12 @@ export function formatHz(hz: number, decimals = 3): string {
   return `${Math.floor((hz / size) * scale + 1e-6) / scale} ${unit}`;
 }
 
-/** Understands "10", "1.5k" and "12 MHz". */
-export function parseHz(text: string): number | null {
-  const m = /^\s*(\d+(?:\.\d+)?)\s*([km]?)(?:hz)?\s*$/i.exec(text);
-  if (!m) return null;
-  return Math.round(Number(m[1]) * { '': 1, k: 1e3, m: 1e6 }[m[2]!.toLowerCase() as '' | 'k' | 'm']);
-}
-
 /** Explains the clock whenever it isn't simply what was asked for. */
 export function clockNote(wantHz: number, limit: ClockLimit, actualHz: number, clockFrom: DesignInfo['clockFrom'] = 'info', designHz = wantHz): string {
   let note = '';
   if (wantHz === 0) {
     if (clockFrom === 'unreachable') note = "We couldn't ask Wokwi for this design's clock speed, so the clock is stopped. Set one here.";
+    else if (designHz > 0) note = 'The clock is stopped. Step once moves the design on by one clock cycle.';
     else if (limit.kind !== 'none') note = "The project's info.yaml doesn't give a clock speed, so the clock is stopped. Set one here if the design needs it.";
   } else {
     const running = `The board is running it at ${formatHz(actualHz)}.`;

@@ -16,7 +16,7 @@ const repoStatus: RepoStatus = {
   design: { title: 'Blinky', topModule: 'tt_um_b', clockHz: 10, clockFrom: 'info', limit: { kind: 'hz', hz: 16_820_000 } },
 };
 const running = {
-  title: 'Blinky', repo: 'student/my-chip', sha: SHA, wantHz: 10,
+  title: 'Blinky', repo: 'student/my-chip', sha: SHA, wantHz: 10, designHz: 10, clockFrom: 'info' as const,
   clock: { setHz: 10, actualHz: 10 }, limit: { kind: 'hz', hz: 16_820_000 } as const,
 };
 const state = (o: Partial<BoxEvent> = {}): BoxEvent => ({
@@ -44,7 +44,7 @@ beforeEach(() => {
     view: vi.fn(async () => view('guest')),
     enter: vi.fn(async () => ({ role: 'guest' as const })),
     repo: vi.fn(async () => repoStatus), examples: vi.fn(async () => []),
-    load: vi.fn(async () => {}), clock: vi.fn(async () => {}), reset: vi.fn(async () => {}),
+    load: vi.fn(async () => {}), clock: vi.fn(async () => {}), reset: vi.fn(async () => {}), step: vi.fn(async () => {}),
     code: vi.fn(async () => 'guest-code'), renew: vi.fn(async () => 'new-code'), lock: vi.fn(async () => {}),
     video: vi.fn(), end: vi.fn(async () => {}),
   };
@@ -230,20 +230,33 @@ describe('watching and controls', () => {
     await waitFor(() => expect(api.load).toHaveBeenCalledWith('student', 'my-chip', SHA));
   });
 
-  test('reset and clock use the same clock parsing and notes as the flasher', async () => {
+  test('the clock can be typed while the box reports, stopped and stepped', async () => {
     await opened();
+    const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
     fireEvent.click(await screen.findByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(api.reset).toHaveBeenCalled());
     const clock = screen.getByLabelText('Clock') as HTMLInputElement;
-    expect(clock.getAttribute('autocomplete')).toBe('off');
-    fireEvent.input(clock, { target: { value: '1.5 kHz' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Set clock' }));
+    expect(clock.value).toBe('10');
+    expect(button('Step once').disabled).toBe(true);
+    fireEvent.input(clock, { target: { value: '1.5' } });
+    fireEvent.change(screen.getByLabelText('Clock unit'), { target: { value: '1000' } });
+    events.state(state({ running: { ...running, clock: { ...running.clock } } }), 'stream-1');
+    expect(clock.value).toBe('1.5');
+    await waitFor(() => expect(button('Set clock').disabled).toBe(false));
+    fireEvent.click(button('Set clock'));
     await waitFor(() => expect(api.clock).toHaveBeenCalledWith(1500));
-    fireEvent.input(clock, { target: { value: 'fast' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Set clock' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('10 Hz');
-    expect(api.clock).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[aria-live="polite"]')).toBeTruthy();
+    await waitFor(() => expect(button('Stop clock').disabled).toBe(false));
+    fireEvent.click(button('Stop clock'));
+    await waitFor(() => expect(api.clock).toHaveBeenCalledWith(0));
+    events.state(state({ running: { ...running, wantHz: 0, clock: { setHz: 0, actualHz: 0 } } }), 'stream-1');
+    await waitFor(() => expect(button('Step once').disabled).toBe(false));
+    expect(screen.getByText(/The clock is stopped/)).toBeTruthy();
+    fireEvent.click(button('Step once'));
+    await waitFor(() => expect(api.step).toHaveBeenCalled());
+    fireEvent.input(clock, { target: { value: '' } });
+    await waitFor(() => expect(button('Start clock').disabled).toBe(false));
+    fireEvent.click(button('Start clock'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Type a clock speed');
   });
 });
 

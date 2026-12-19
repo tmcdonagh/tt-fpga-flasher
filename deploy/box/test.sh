@@ -33,6 +33,10 @@ docker exec -d box-test-pi ffmpeg -re -f lavfi -i testsrc=s=320x180:r=10 -c:v li
 video_passes() { dc logs video 2>/dev/null | grep -q "is publishing to path 'pib/test'"; }
 within 20 video_passes && ok 'video reaches the server' || { dc logs video; bad 'video reaches the server'; }
 
+watch() { timeout 15 "$@" -v error -i "$url" -frames:v 1 -f null - >/dev/null 2>&1; }
+url=rtmp://127.0.0.1/pib/test; watch docker exec box-test-pi ffmpeg && bad "a Pi's key can't watch" || ok "a Pi's key can't watch"
+url=rtmp://video/pib/test; watch docker run --rm --network box-test_box --ip 10.213.87.10 --entrypoint ffmpeg linuxserver/ffmpeg:version-7.1-cli && ok 'the flasher can watch' || bad 'the flasher can watch'
+
 out=$(pi ssh "${ssh_opts[@]}" box@link 'echo got-a-shell; id' 2>&1 || true); grep -q 'got-a-shell\|uid=' <<<"$out" && bad 'no shell' || ok 'no shell'
 out=$(pi timeout 5 ssh -N -v "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -R 9999:127.0.0.1:8765 box@link 2>&1 || true)
 grep -q 'forwarding failed' <<<"$out" && ok 'no other port on the server' || bad 'no other port on the server'

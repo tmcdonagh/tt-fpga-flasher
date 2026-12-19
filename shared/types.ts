@@ -62,6 +62,9 @@ export interface BoxState {
     sha: string;
     clock: { setHz: number; actualHz: number };
     wantHz: number;
+    /** What the design asked for, and where that came from. */
+    designHz: number;
+    clockFrom: DesignInfo['clockFrom'];
     limit: ClockLimit;
   } | null;
   pins: { inputs: number; outputs: number } | null;

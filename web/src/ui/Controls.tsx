@@ -1,7 +1,8 @@
-import { createEffect, createSignal, Index, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, Index, onCleanup, onMount, Show } from 'solid-js';
 import type { ClockLimit, DesignInfo } from '../../../shared/types.ts';
 import type { Board, Clock } from '../board/board.ts';
-import { clockNote, formatHz, parseHz } from './messages.ts';
+import { ClockForm } from './ClockForm.tsx';
+import { clockNote } from './messages.ts';
 
 const BITS = [0, 1, 2, 3, 4, 5, 6, 7];
 
@@ -29,8 +30,6 @@ export function Controls(props: {
 }) {
   const [pins, setPins] = createSignal({ inputs: 0, outputs: 0 });
   const [pageInputs, setPageInputs] = createSignal(false);
-  const [clockText, setClockText] = createSignal('');
-  createEffect(() => setClockText(props.running.clock.setHz > 0 ? formatHz(props.running.clock.setHz) : '0'));
 
   let watching = true;
   onCleanup(() => { watching = false; });
@@ -63,12 +62,6 @@ export function Controls(props: {
     setPins({ ...pins(), inputs });
     await props.board.writeInputs(inputs);
   });
-  const setClock = (e: Event) => {
-    e.preventDefault();
-    const hz = parseHz(clockText());
-    if (hz === null) return props.onProblem('Type a clock speed like 10 Hz, 1.5 kHz or 12 MHz, or 0 to stop it.');
-    void act(() => props.onClock(hz));
-  };
   const note = () => clockNote(props.running.wantHz, props.running.limit, props.running.clock.actualHz, props.running.clockFrom, props.running.designHz);
 
   return (
@@ -101,13 +94,10 @@ export function Controls(props: {
         <Show when={!pageInputs()}><p class="quiet">The switches on the board are in control.</p></Show>
       </div>
 
-      <form class="clock" onSubmit={setClock}>
-        <label for="clock">Clock</label>
-        <input id="clock" value={clockText()} onInput={(e) => setClockText(e.currentTarget.value)} autocomplete="off" />
-        <button type="submit" disabled={props.busy}>Set clock</button>
-        <button type="button" disabled={props.running.clock.setHz > 0} onClick={() => act(() => props.board.stepClock())}>Step once</button>
-        <button type="button" onClick={() => act(() => props.board.reset())}>Reset</button>
-      </form>
+      <ClockForm setHz={props.running.clock.setHz} busy={props.busy} onProblem={props.onProblem}
+        onClock={(hz) => void act(() => props.onClock(hz))}
+        onStep={() => void act(() => props.board.stepClock())}
+        onReset={() => void act(() => props.board.reset())} />
       <Show when={note()}><p class="note">{note()}</p></Show>
     </section>
   );

@@ -1,5 +1,6 @@
 import type { BoxState, DesignInfo } from '../../../shared/types.ts';
 import { Board } from '../../../web/src/board/board.ts';
+import { BoardError } from '../../../web/src/board/rawRepl.ts';
 import { wsPort } from './wsPort.ts';
 
 class ConnectionProblem extends Error {}
@@ -36,6 +37,8 @@ export class Box {
   private stickyProblem = false;
   private stopped = false;
   private lastDesign?: { name: string; running: Running };
+  /** A load that was sent but whose outcome we haven't heard. */
+  private attempt?: { name: string; load: Load };
   private checkDesigns = true;
   private interruptedLoad = false;
   private unwatchedHealth?: Promise<void>;
@@ -64,7 +67,7 @@ export class Box {
   }
 
   async load(d: Load): Promise<void> {
-    if (this.current.loading) throw new Error(`Loading ${this.current.loading.title}. Try again when it's done.`);
+    this.notWhileLoading();
     if (this.stopped) throw new Error('The box is stopped.');
     if (!/^[0-9a-f]{64}$/.test(d.sha256)) throw new Error('The design has no valid checksum.');
     const name = `box_${d.sha256.slice(0, 12)}`;
@@ -82,31 +85,27 @@ export class Box {
         form.append('name', name);
         form.append('file', new Blob([d.bin.slice().buffer as ArrayBuffer]), `${name}.bin`);
         await this.request('/bitstream', { method: 'POST', body: form }, 15_000);
+        this.attempt = { name, load: d };
         await this.request(`/designs/${name}/enable`, {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clock_hz: null }),
         }, 30_000);
 
-        const loaded = await this.connect();
-        await loaded.setPageInputs(false);
-        const clock = await loaded.setClock(d.info.clockHz, d.info.limit);
-        await loaded.reset();
-        const running: Running = { title: d.info.title, repo: d.repo, sha: d.sha, clock, wantHz: d.info.clockHz, limit: d.info.limit };
-        this.lastDesign = { name, running };
-        this.checkDesigns = false;
-        this.interruptedLoad = false;
-        this.stickyProblem = false;
-        this.update({ online: true, board: 'ready', problem: null, running });
+        await this.settle(this.attempt);
       } catch (e) {
         await this.disconnect();
         let message: string;
-        if (e instanceof HttpProblem) {
+        // It said no, or something else went wrong after it was asked. Only the board knows what runs now.
+        const outcome = !(e instanceof HttpProblem) ? 'unknown' : this.attempt ? await this.recoverDesign().catch(() => 'unknown') : 'old';
+        if (outcome === 'new') return;
+        if (outcome !== 'unknown') {
+          this.attempt = undefined;
           const running = this.current.running;
           message = running
             ? `The Pi couldn't load the design. ${running.title} is still running.`
             : "The Pi couldn't load the design. Try again.";
           this.interruptedLoad = false;
           this.update({ online: true, pins: null, problem: message });
-        } else if (e instanceof BoardProblem) {
+        } else if (e instanceof BoardProblem && !this.attempt) {
           message = e.message;
           this.update({ pins: null, problem: message });
         } else {
@@ -125,6 +124,7 @@ export class Box {
   }
 
   async setClock(hz: number): Promise<void> {
+    this.notWhileLoading();
     return this.enqueue(async () => {
       try {
         await this.ready();
@@ -144,13 +144,18 @@ export class Box {
     });
   }
 
-  async reset(): Promise<void> {
+  async reset(): Promise<void> { return this.tell((board) => board.reset()); }
+  /** One clock cycle, for a design whose clock is stopped. */
+  async step(): Promise<void> { return this.tell((board) => board.stepClock()); }
+
+  private async tell(what: (board: Board) => Promise<void>): Promise<void> {
+    this.notWhileLoading();
     return this.enqueue(async () => {
       try {
         await this.ready();
         if (!this.current.running) throw new BoardProblem('No design is running.');
         const board = await this.connect();
-        await board.reset();
+        await what(board);
         this.stickyProblem = false;
         this.update({ problem: null });
       } catch (e) {
@@ -187,6 +192,10 @@ export class Box {
       })().finally(() => { this.unwatchedHealth = undefined; });
     }
     return this.unwatchedHealth;
+  }
+
+  private notWhileLoading() {
+    if (this.current.loading) throw new Error(`Loading ${this.current.loading.title}. Try again when it's done.`);
   }
 
   private poll() {
@@ -245,7 +254,23 @@ export class Box {
     }
   }
 
-  private async recoverDesign() {
+  /** Gives a freshly loaded design its clock and a reset. */
+  private async settle({ name, load: d }: { name: string; load: Load }) {
+    const board = await this.connect();
+    await board.setPageInputs(false);
+    const clock = await board.setClock(d.info.clockHz, d.info.limit);
+    await board.reset();
+    const running: Running = { title: d.info.title, repo: d.repo, sha: d.sha, clock, wantHz: d.info.clockHz, designHz: d.info.clockHz, clockFrom: d.info.clockFrom, limit: d.info.limit };
+    this.lastDesign = { name, running };
+    this.attempt = undefined;
+    this.checkDesigns = false;
+    this.interruptedLoad = false;
+    this.stickyProblem = false;
+    this.update({ online: true, board: 'ready', problem: null, running });
+  }
+
+  /** Asks the board what it runs: the design we were loading, the one before it, or neither. */
+  private async recoverDesign(): Promise<'new' | 'old' | 'none'> {
     const res = await this.request('/designs', {});
     let answer: { enabled?: unknown };
     try {
@@ -255,6 +280,17 @@ export class Box {
       throw new ConnectionProblem();
     }
     if (typeof answer.enabled !== 'string' && answer.enabled !== null) throw new ConnectionProblem();
+    const attempt = this.attempt;
+    this.attempt = undefined;
+    if (attempt && answer.enabled === attempt.name) {
+      try {
+        await this.settle(attempt);
+        return 'new';
+      } catch (e) {
+        if (!(e instanceof BoardError)) this.attempt = attempt; // Finish it at the next chance.
+        throw e;
+      }
+    }
     this.checkDesigns = false;
     const last = this.lastDesign;
     const restored = last && answer.enabled === last.name ? last.running : null;
@@ -267,6 +303,7 @@ export class Box {
     }
     this.interruptedLoad = false;
     this.update({ running: restored, problem });
+    return restored ? 'old' : 'none';
   }
 
   private async request(path: string, init: RequestInit, timeout = 3000) {
@@ -277,7 +314,7 @@ export class Box {
 
   private async ask(path: string, init?: RequestInit, timeout = 3000) {
     try {
-      return await fetch(new URL(path, this.opts.piUrl), { ...init, signal: AbortSignal.timeout(timeout) });
+      return await fetch(new URL(path, this.opts.piUrl), { ...init, redirect: 'error', signal: AbortSignal.timeout(timeout) });
     } catch {
       throw new ConnectionProblem();
     }

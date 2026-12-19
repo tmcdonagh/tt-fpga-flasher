@@ -15,6 +15,7 @@ export class FakePi {
   enableGate?: Promise<void>;
   failNextEnable = false;
   dropOnEnable = false;
+  loseEnableAnswer = false;
   healthRequests = 0;
   designRequests = 0;
   pinRequests = 0;
@@ -125,6 +126,11 @@ export class FakePi {
       const data = JSON.parse((await body(req)).toString()) as unknown;
       this.enableBodies.push(data);
       this.enabled = name;
+      if (this.loseEnableAnswer) {
+        this.loseEnableAnswer = false;
+        void this.drop();
+        return;
+      }
       return json(res, 200, { enabled: name, clock_hz: null });
     }
     json(res, 404, { error: 'not found' });

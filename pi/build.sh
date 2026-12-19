@@ -10,6 +10,7 @@ put 755 tt-box-report usr/lib/tt-box/tt-box-report
 put 644 tt-box-link.service usr/lib/systemd/system/tt-box-link.service
 put 644 tt-box-report.service usr/lib/systemd/system/tt-box-report.service
 put 644 fpgas-cam.conf usr/lib/systemd/system/fpgas-cam.service.d/tt-box.conf
+put 644 fpgas-tt.conf usr/lib/systemd/system/fpgas-tt.service.d/tt-box.conf
 put 644 61-tt-box.rules usr/lib/udev/rules.d/61-tt-box.rules
 put 644 tt-box.conf etc/tt-box.conf
 for s in postinst prerm postrm; do put 755 $s DEBIAN/$s; done

@@ -11,6 +11,7 @@ export interface BoxApi extends Pick<Api, 'repo' | 'examples'> {
   load(owner: string, repo: string, sha: string): Promise<void>;
   clock(hz: number): Promise<void>;
   reset(): Promise<void>;
+  step(): Promise<void>;
   code(): Promise<string>;
   renew(): Promise<string>;
   lock(on: boolean): Promise<void>;
@@ -46,6 +47,7 @@ export const boxApi: BoxApi = {
   load: async (owner, repo, sha) => { await ask('/api/box/load', json({ owner, repo, sha })); },
   clock: async (hz) => { await ask('/api/box/clock', json({ hz })); },
   reset: async () => { await ask('/api/box/reset', json({})); },
+  step: async () => { await ask('/api/box/step', json({})); },
   code: async () => (await (await ask('/api/box/code')).json() as { code: string }).code,
   renew: async () => (await (await ask('/api/box/code/renew', json({}))).json() as { code: string }).code,
   lock: async (on) => { await ask('/api/box/lock', json({ on })); },
@@ -64,17 +66,29 @@ export const boxApi: BoxApi = {
 };
 
 export function openBoxEvents(handlers: BoxEventHandlers): () => void {
-  const events = new EventSource('/api/box/events');
-  events.addEventListener('box', (event) => {
-    try {
-      const data = JSON.parse((event as MessageEvent<string>).data) as BoxEvent;
-      handlers.state(data, (event as MessageEvent).lastEventId);
-    } catch {
-      // An incomplete event is followed by a complete one.
-    }
-  });
-  events.onerror = () => handlers.error();
-  return () => events.close();
+  let events: EventSource;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  const open = () => {
+    events = new EventSource('/api/box/events');
+    events.addEventListener('box', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent<string>).data) as BoxEvent;
+        handlers.state(data, (event as MessageEvent).lastEventId);
+      } catch {
+        // An incomplete event is followed by a complete one.
+      }
+    });
+    events.onerror = () => {
+      handlers.error();
+      // The browser retries a lost connection, but gives up for good on an answer like 502.
+      if (events.readyState === EventSource.CLOSED) again = setTimeout(open, 3000);
+    };
+  };
+  open();
+  return () => {
+    clearTimeout(again);
+    events.close();
+  };
 }
 
 function json(body: unknown): RequestInit {

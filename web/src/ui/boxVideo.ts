@@ -28,6 +28,7 @@ export const connectCamera: ConnectCamera = ({ api, stream, video, onLost }) => 
   const close = () => {
     if (closed) return;
     closed = true;
+    isConnected();
     abort.abort();
     if (disconnected) clearTimeout(disconnected);
     peer.onconnectionstatechange = null;
@@ -39,9 +40,12 @@ export const connectCamera: ConnectCamera = ({ api, stream, video, onLost }) => 
   peer.ontrack = (event) => {
     video.srcObject = event.streams[0] ?? new MediaStream([event.track]);
   };
+  let isConnected!: () => void;
+  const connected = new Promise<void>((resolve) => { isConnected = resolve; });
   peer.onconnectionstatechange = () => {
     if (closed) return;
     if (peer.connectionState === 'connected') {
+      isConnected();
       if (disconnected) clearTimeout(disconnected);
       disconnected = undefined;
     } else if (peer.connectionState === 'disconnected') {
@@ -64,6 +68,7 @@ export const connectCamera: ConnectCamera = ({ api, stream, video, onLost }) => 
         return;
       }
       await peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+      await connected;
     } catch (e) {
       if (!closed) throw e;
     }

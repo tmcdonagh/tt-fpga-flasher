@@ -30,7 +30,12 @@ export function wsPort(url: string): SerialPort {
       ws.addEventListener('error', failed);
       ws.addEventListener('close', failed);
       await new Promise<void>((resolve, reject) => {
-        ws.addEventListener('open', () => resolve(), { once: true });
+        const tooLong = setTimeout(() => {
+          ws.close();
+          reject(new Error('The serial connection could not be opened.'));
+        }, 10_000);
+        ws.addEventListener('open', () => { clearTimeout(tooLong); resolve(); }, { once: true });
+        ws.addEventListener('close', () => clearTimeout(tooLong), { once: true });
         ws.addEventListener('error', () => reject(new Error('The serial connection could not be opened.')), { once: true });
         ws.addEventListener('close', () => reject(new Error('The serial connection could not be opened.')), { once: true });
       });

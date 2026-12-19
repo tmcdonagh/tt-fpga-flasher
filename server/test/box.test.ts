@@ -11,7 +11,7 @@ const BIN = new Uint8Array(12 * 1024).map((_, i) => i & 255);
 const SHA = 'a'.repeat(40);
 
 function design(title = INFO.title, clockHz = INFO.clockHz): { bin: Uint8Array; sha256: string; repo: string; sha: string; info: DesignInfo } {
-  return { bin: BIN, sha256: 'b'.repeat(64), repo: 'example/design', sha: SHA, info: { ...INFO, title, clockHz } };
+  return { bin: BIN, sha256: (title === INFO.title ? 'b' : 'c').repeat(64), repo: 'example/design', sha: SHA, info: { ...INFO, title, clockHz } };
 }
 
 let pi: FakePi;
@@ -93,6 +93,18 @@ describe('loading through the Pi', () => {
     await box!.load(design('Second design'));
     expect(box!.state.running?.title).toBe('Second design');
     expect(box!.state.online).toBe(true);
+    unwatch();
+  });
+
+  test('a load whose answer got lost is finished when the Pi returns', async () => {
+    const unwatch = box!.watch(() => {});
+    await box!.load(design());
+    pi.loseEnableAnswer = true;
+    await expect(box!.load(design('Second design', 1000))).rejects.toThrow(/disconnected/);
+    await pi.start();
+    await vi.waitFor(() => expect(box!.state.running?.title).toBe('Second design'), { timeout: 4000 });
+    expect(box!.state.running?.clock.setHz).toBe(1000);
+    expect(box!.state.problem).toBeNull();
     unwatch();
   });
 

@@ -29,7 +29,7 @@ const LOAD = { owner: 'example', repo: 'design', sha: SHA_A };
 class FakeBox implements BoxController {
   state: BoxState = {
     online: true, board: 'ready', loading: null, pins: null, problem: null,
-    running: { title: SECRET_TITLE, repo: 'example/private', sha: SHA_A, clock: { setHz: 10, actualHz: 10 }, wantHz: 10, limit: { kind: 'none' } },
+    running: { title: SECRET_TITLE, repo: 'example/private', sha: SHA_A, clock: { setHz: 10, actualHz: 10 }, wantHz: 10, designHz: 10, clockFrom: 'info', limit: { kind: 'none' } },
   };
   loaded: unknown;
   clocks: number[] = [];
@@ -44,10 +44,12 @@ class FakeBox implements BoxController {
   }
   async load(d: Parameters<BoxController['load']>[0]) {
     this.loaded = d;
-    this.state = { ...this.state, running: { title: d.info.title, repo: d.repo, sha: d.sha, clock: { setHz: d.info.clockHz, actualHz: d.info.clockHz }, wantHz: d.info.clockHz, limit: d.info.limit } };
+    this.state = { ...this.state, running: { title: d.info.title, repo: d.repo, sha: d.sha, clock: { setHz: d.info.clockHz, actualHz: d.info.clockHz }, wantHz: d.info.clockHz, designHz: d.info.clockHz, clockFrom: d.info.clockFrom, limit: d.info.limit } };
   }
   async setClock(hz: number) { this.clocks.push(hz); }
   async reset() { this.resets++; }
+  steps = 0;
+  async step() { this.steps++; }
   async refreshOnline() { this.refreshes++; }
   stop() { this.watchers.clear(); }
   emit() { for (const tell of this.watchers) tell(this.state); }
@@ -252,11 +254,35 @@ describe('events and video', () => {
 
   test('viewer 21 gets a plain 503', async () => {
     start();
-    const stream = await openStream();
-    for (let i = 0; i < 20; i++) expect((await offer(stream.id)).status).toBe(201);
-    const res = await offer(stream.id);
+    for (let i = 0; i < 20; i++) expect((await offer((await openStream()).id)).status).toBe(201);
+    const res = await offer((await openStream()).id);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ message: 'All 20 video places are in use. Try again when someone leaves.' });
+  });
+
+  test('one phone asking again and again holds one place', async () => {
+    start();
+    const stream = await openStream();
+    for (let i = 0; i < 25; i++) expect((await offer(stream.id)).status).toBe(201);
+    await vi.waitFor(() => expect(mediaFetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(24));
+  });
+
+  test('viewers from before a restart are cut off, even if the video server is slow to answer', async () => {
+    const file = join(dir, 'video.json');
+    const first = new Video({ url: VIDEO_URL, file, fetch: mediaFetch });
+    await first.offer(first.openStream('guest', () => {}), 'offer sdp');
+    vi.useFakeTimers();
+    const deleted: string[] = [];
+    let down = true;
+    new Video({ url: VIDEO_URL, file, fetch: vi.fn<typeof fetch>(async (url) => {
+      if (down) throw new Error('not up yet');
+      deleted.push(String(url));
+      return new Response(null, { status: 200 });
+    }) });
+    await vi.advanceTimersByTimeAsync(5000);
+    down = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(deleted).toEqual(['http://video.internal/hidden/whep/session-1']);
   });
 
   test('closing a stream frees its video places and a returning phone can watch again', async () => {
@@ -304,6 +330,24 @@ describe('events and video', () => {
 });
 
 describe('controls and safety', () => {
+  test('a huge request is refused before it is read', async () => {
+    start();
+    expect((await post('/api/box/enter', { code: 'x'.repeat(200_000) }, null)).status).toBe(413);
+  });
+
+  test('the owner scanning the guests\' code stays the owner', async () => {
+    start();
+    const res = await post('/api/box/enter', { code: access.guestCode }, 'owner');
+    expect(await res.json()).toEqual({ role: 'owner' });
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('step is passed on', async () => {
+    start();
+    expect((await post('/api/box/step', {})).status).toBe(200);
+    expect(box.steps).toBe(1);
+  });
+
   test('locked guests cannot load, clock or reset', async () => {
     start();
     access.locked = true;

@@ -22,6 +22,11 @@ authInternalUsers:
     ips: []
     permissions:
       - action: publish
+  # The flasher, and not whoever has a Pi's key.
+  - user: any
+    pass:
+    ips: [10.213.87.10]
+    permissions:
       - action: read
 
 paths:

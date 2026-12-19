@@ -6,3 +6,5 @@ After=fpgas-tt.service
 [Service]
 Type=oneshot
 ExecStart=/usr/lib/tt-box/tt-box-report
+Restart=on-failure
+RestartSec=5

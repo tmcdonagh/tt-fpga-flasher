@@ -234,7 +234,8 @@ describe('loading', () => {
     await loaded();
     expect(screen.getByText(/This FPGA build manages 16.8 MHz/)).toBeTruthy();
     expect(screen.getByText(/The clock speed comes from your Wokwi project\./)).toBeTruthy();
-    fireEvent.input(screen.getByLabelText('Clock'), { target: { value: '1 MHz' } });
+    expect((screen.getByLabelText('Clock unit') as HTMLSelectElement).value).toBe('1000000');
+    fireEvent.input(screen.getByLabelText('Clock'), { target: { value: '1' } });
     fireEvent.click(button('Set clock'));
     await waitFor(() => expect(board.setClock).toHaveBeenCalledWith(1_000_000, { kind: 'hz', hz: 16_820_000 }));
     await waitFor(() => expect(screen.queryByText(/The clock speed comes from your Wokwi project\./)).toBeNull());
@@ -301,8 +302,7 @@ describe('controls', () => {
     fireEvent.click(button('Reset'));
     await waitFor(() => expect(board.reset).toHaveBeenCalled());
     expect(button('Step once').disabled).toBe(true);
-    fireEvent.input(screen.getByLabelText('Clock'), { target: { value: '0' } });
-    fireEvent.click(button('Set clock'));
+    fireEvent.click(button('Stop clock'));
     await waitFor(() => expect(button('Step once').disabled).toBe(false));
     expect(board.setClock).toHaveBeenCalledWith(0, { kind: 'hz', hz: 16_820_000 });
     expect(board.keepAfterPowerOff).toHaveBeenLastCalledWith(0);
@@ -333,7 +333,7 @@ describe('controls', () => {
     await loaded();
     fireEvent.input(screen.getByLabelText('Clock'), { target: { value: 'fast' } });
     fireEvent.click(button('Set clock'));
-    expect((await screen.findByRole('alert')).textContent).toContain('10 Hz');
+    expect((await screen.findByRole('alert')).textContent).toContain('Type a clock speed');
     expect(board.setClock).not.toHaveBeenCalled();
   });
 });

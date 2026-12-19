@@ -10,7 +10,11 @@ services:
       BOX_PUBLIC: "${BOX_PUBLIC:-0}"
     secrets: [box_owner_code]
     volumes: ["box:/box"]
-    networks: [box]
+    networks:
+      default:
+      box:
+        # The only address mediamtx.yml lets watch.
+        ipv4_address: 10.213.87.10
 
 secrets:
   box_owner_code:

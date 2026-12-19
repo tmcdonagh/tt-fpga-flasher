@@ -23,7 +23,7 @@ async def serial(request):
             await ws.send_bytes(b"\r\n>>> \r\nraw REPL; CTRL-B to exit\r\n>")
         elif data.endswith(b"\x04"):
             name = ("FPGAMux" if shuttle == "late" else shuttle) if started else "none"
-            await ws.send_bytes(b"OKnoise\r\n@@" + name.encode() + b"\r\n\x04\x04>")
+            await ws.send_bytes(b"OKnoise\r\n@@[5, 3]\r\n@@box:" + name.encode() + b"\r\n\x04\x04>")
     return ws
 
 

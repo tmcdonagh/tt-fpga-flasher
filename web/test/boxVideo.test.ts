@@ -10,7 +10,10 @@ class FakePeer {
   ontrack: ((event: RTCTrackEvent) => void) | null = null;
   readonly addTransceiver = vi.fn();
   readonly createOffer = vi.fn(async () => ({ type: 'offer' as const, sdp: 'offer sdp' }));
-  readonly setRemoteDescription = vi.fn(async () => {});
+  readonly setRemoteDescription = vi.fn(async () => {
+    this.connectionState = 'connected';
+    this.onconnectionstatechange?.();
+  });
   readonly close = vi.fn(() => { this.connectionState = 'closed'; });
   private readonly listeners = new Set<() => void>();
 

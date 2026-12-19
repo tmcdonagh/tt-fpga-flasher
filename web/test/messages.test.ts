@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { FpgaStatus, GdsStatus } from '../../shared/types';
-import { clockNote, formatHz, fpgaMessage, gdsMessage, parseHz } from '../src/ui/messages';
+import { clockNote, formatHz, fpgaMessage, gdsMessage } from '../src/ui/messages';
 
 const REPO = 'https://github.com/a/b';
 const gds = (o: Partial<GdsStatus>): GdsStatus => ({ state: 'passed', failedJobs: [], runUrl: `${REPO}/actions/runs/1`, viewerUrl: null, ...o });
@@ -23,10 +23,6 @@ test('every FPGA state has its own words, and the fixable ones open the Run butt
 test('frequencies read naturally', () => {
   expect([0, 1, 10, 1500, 12_000_000, 24_576_000, 16_625_000].map((h) => formatHz(h))).toEqual(
     ['stopped', '1 Hz', '10 Hz', '1.5 kHz', '12 MHz', '24.576 MHz', '16.625 MHz']);
-});
-test('typed frequencies are understood', () => {
-  expect(['10', '10 Hz', '1.5k', '12 MHz', '12mhz', '0', ' 25 M '].map(parseHz)).toEqual([10, 10, 1500, 12e6, 12e6, 0, 25e6]);
-  for (const bad of ['', 'fast', '-1', '1e99', '10 GHz']) expect(parseHz(bad)).toBeNull();
 });
 test('a capped clock is explained', () => {
   expect(clockNote(24_576_000, { kind: 'hz', hz: 16_820_000 }, 16_625_000)).toBe(

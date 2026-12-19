@@ -1,4 +1,5 @@
 import { getCookie, setCookie } from 'hono/cookie';
+import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import type { Context, Hono } from 'hono';
 import type { BoxView } from '../../../shared/types.ts';
@@ -8,7 +9,7 @@ import type { Access, Role } from './access.ts';
 import type { Box } from './box.ts';
 import { VideoError, type Video } from './video.ts';
 
-export type BoxController = Pick<Box, 'state' | 'watch' | 'load' | 'setClock' | 'reset' | 'refreshOnline' | 'stop'>;
+export type BoxController = Pick<Box, 'state' | 'watch' | 'load' | 'setClock' | 'reset' | 'step' | 'refreshOnline' | 'stop'>;
 
 interface Options {
   name: string;
@@ -60,6 +61,8 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     await next();
   });
 
+  app.use('/api/box/*', bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ message: 'That is too much to send.' }, 413) }));
+
   app.get('/api/box', async (c) => {
     await box.refreshOnline();
     return c.json({
@@ -71,6 +74,8 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     const body = await json(c);
     const entered = typeof body?.code === 'string' ? access.enter(body.code) : null;
     if (!entered) return denied(c, 401, 'This code has been replaced. Scan the new one on the box.');
+    // The owner checking the guests' code stays the owner.
+    if (entered.role === 'guest' && roleOf(c) === 'owner') return c.json({ role: 'owner' });
     setCookie(c, COOKIE, entered.cookie, { httpOnly: true, secure: true, sameSite: 'Strict', path: '/', maxAge: 30 * 24 * 3600 });
     return c.json({ role: entered.role });
   });
@@ -99,9 +104,20 @@ export function addBoxRoutes(app: Hono, opts: Options) {
       };
       stream.onAbort(cleanup);
       c.req.raw.signal.addEventListener('abort', () => stream.abort(), { once: true });
-      tellLock = () => {
-        if (!finished) void stream.writeSSE({ id, event: 'box', retry: 2000, data: JSON.stringify({ ...box.state, locked: access.locked }) });
+      let writing = false;
+      let newer = false;
+      // A phone that reads slowly gets the latest state, not a growing pile of old ones.
+      const send = async () => {
+        newer = true;
+        if (writing) return;
+        writing = true;
+        while (newer && !finished) {
+          newer = false;
+          await stream.writeSSE({ id, event: 'box', retry: 2000, data: JSON.stringify({ ...box.state, locked: access.locked }) });
+        }
+        writing = false;
       };
+      tellLock = () => { void send(); };
       lockWatchers.add(tellLock);
       unwatch = box.watch(tellLock);
       keepalive = setInterval(() => { void stream.write(': keep-alive\n\n'); }, 15_000);
@@ -173,11 +189,11 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     }
   });
 
-  app.post('/api/box/reset', async (c) => {
+  for (const what of ['reset', 'step'] as const) app.post(`/api/box/${what}`, async (c) => {
     const refused = controls(c);
     if (refused) return refused;
     try {
-      await box.reset();
+      await box[what]();
       return c.json({ ok: true });
     } catch (e) {
       return boxProblem(c, e);

@@ -42,6 +42,7 @@ networks:
   # For the board's commands, the camera and setting up video. Closed to the outside.
   box:
     internal: true
+    ipam: { config: [{ subnet: 10.213.87.0/28 }] }
   media:
 
 volumes:
