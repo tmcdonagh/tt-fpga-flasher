@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp } from './app.ts';
@@ -6,6 +7,9 @@ import { BundleCache } from './cache.ts';
 import { GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
 import { Wokwi } from './wokwi.ts';
+import { Access } from './box/access.ts';
+import { Box } from './box/box.ts';
+import { Video } from './box/video.ts';
 
 const { env } = process;
 const MB = 1024 * 1024;
@@ -24,6 +28,18 @@ if (!token) {
 
 const examples = (JSON.parse(readFileSync(env.EXAMPLES_FILE ?? 'server/examples.json', 'utf8')) as string[])
   .filter((e) => !('error' in parseRepoRef(e)));
+const box = env.BOX_PI_URL ? (() => {
+  if (!env.BOX_OWNER_CODE_FILE || !env.BOX_VIDEO_URL) throw new Error('Set BOX_OWNER_CODE_FILE and BOX_VIDEO_URL with BOX_PI_URL.');
+  const ownerCode = readFileSync(env.BOX_OWNER_CODE_FILE, 'utf8').trim();
+  if (!ownerCode) throw new Error('The box owner code file is empty.');
+  return {
+    name: env.BOX_NAME ?? 'FPGA box',
+    box: new Box({ piUrl: env.BOX_PI_URL }),
+    access: new Access({ file: join(env.BOX_DATA_DIR ?? '.cache/box', 'access.json'), ownerCode }),
+    video: new Video({ url: env.BOX_VIDEO_URL }),
+    public: env.BOX_PUBLIC === '1',
+  };
+})() : undefined;
 const app = createApp({
   github: new GitHub({ token }),
   cache: new BundleCache({
@@ -34,6 +50,7 @@ const app = createApp({
   wokwi: new Wokwi(),
   examples,
   trustProxy: env.TRUST_PROXY === '1',
+  ...(box && { box }),
 });
 
 app.use('*', serveStatic({ root: env.WEB_DIR ?? 'web/dist' }));

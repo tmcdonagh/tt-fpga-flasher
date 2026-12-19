@@ -5,6 +5,9 @@ import { Flasher } from './flasher.ts';
 import { FlasherError, Share, spending, type GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
 import type { Wokwi } from './wokwi.ts';
+import { addBoxRoutes, type BoxController } from './box/routes.ts';
+import type { Access } from './box/access.ts';
+import type { Video } from './box/video.ts';
 
 export interface AppDeps {
   github: GitHub;
@@ -14,6 +17,7 @@ export interface AppDeps {
   examples: string[];
   /** Set when a proxy of ours sits in front and adds the visitor's address. */
   trustProxy?: boolean;
+  box?: { name: string; box: BoxController; access: Access; video: Video; public?: boolean };
   now?: () => number;
 }
 
@@ -26,7 +30,7 @@ const HTTP_STATUS = {
 const REQUESTS_PER_MINUTE = 600;
 const MAX_VISITORS = 10_000;
 
-export function createApp({ github, cache, wokwi, examples, trustProxy = false, now = Date.now }: AppDeps) {
+export function createApp({ github, cache, wokwi, examples, trustProxy = false, box, now = Date.now }: AppDeps) {
   const app = new Hono();
   const flasher = new Flasher(github, cache, wokwi, now);
 
@@ -83,6 +87,8 @@ export function createApp({ github, cache, wokwi, examples, trustProxy = false, 
     const { bin, sha256 } = await flasher.bundle(ref.owner, ref.repo, sha);
     return c.body(bin.slice().buffer, 200, { 'content-type': 'application/octet-stream', 'x-content-sha256': sha256 });
   });
+
+  if (box) addBoxRoutes(app, { ...box, flasher });
 
   app.all('/api/*', (c) => c.json({ code: 'not_found', message: 'No such address.' } satisfies ApiError, 404));
 
