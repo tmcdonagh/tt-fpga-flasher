@@ -18,7 +18,7 @@ echo "GITHUB_TOKEN=..." > .env
 ./dev run dev
 ```
 
-Then open http://localhost:5173. See [docs/deploy.md](docs/deploy.md) for putting it online.
+Then open http://localhost:5173. See [docs/deploy.md](docs/deploy.md) for putting it online, and [docs/box.md](docs/box.md) for a board on a Raspberry Pi that people use from their phones.
 
 ## License
 

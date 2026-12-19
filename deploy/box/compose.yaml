@@ -30,7 +30,10 @@ services:
     environment:
       # The address phones can reach this server at.
       MTX_WEBRTCADDITIONALHOSTS: ${VIDEO_HOST:?Set VIDEO_HOST to the public address of this server}
-    ports: ["${VIDEO_PORT:-8189}:8189/udp", "${VIDEO_PORT:-8189}:8189/tcp"]
+      # Phones are told this number, so it has to be the same inside and outside.
+      MTX_WEBRTCLOCALUDPADDRESS: ":${VIDEO_PORT:-8189}"
+      MTX_WEBRTCLOCALTCPADDRESS: ":${VIDEO_PORT:-8189}"
+    ports: ["${VIDEO_PORT:-8189}:${VIDEO_PORT:-8189}/udp", "${VIDEO_PORT:-8189}:${VIDEO_PORT:-8189}/tcp"]
     volumes: ["./mediamtx.yml:/mediamtx.yml:ro"]
     networks: [box, media]
 

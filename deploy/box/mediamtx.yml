@@ -14,8 +14,6 @@ rtmpAddress: :1935
 # Only the flasher can reach 8889; it checks who may watch. The pictures go out on one port.
 webrtc: yes
 webrtcAddress: :8889
-webrtcLocalUDPAddress: :8189
-webrtcLocalTCPAddress: :8189
 webrtcIPsFromInterfaces: no
 
 authInternalUsers:
