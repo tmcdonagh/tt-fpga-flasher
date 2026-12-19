@@ -27,6 +27,11 @@ cam() { printf "NAME=me\nCAMERA=%s\n" "$1" > /tmp/conf; CONF=/tmp/conf OUT=/tmp/
 cam auto /tmp/sys | grep -q "CAM_SRC=libcamerasrc" && ok "auto takes the ribbon camera" || bad auto
 cam auto /tmp/none | grep -q "usb-cam-video-index0 ! image/jpeg" && ok "auto falls back to USB" || bad fallback
 cam usb /tmp/sys | grep -q "usb-cam-video-index0" && ok "USB can be forced" || bad usb
+mkdir -p /tmp/dev /tmp/sys2/port/if /tmp/sys2/video1; ln -s /tmp/sys2/port/if /tmp/sys2/video1/device; echo 1 > /tmp/sys2/port/authorized
+touch /tmp/dev/video1; ln -sf /tmp/dev/video1 /tmp/id/usb-cam-video-index0
+printf "#!/bin/sh\ncase \"\$*\" in *list*) echo MJPG;; *set-fmt*) echo x >> /tmp/tries; [ \$(wc -l < /tmp/tries) -gt 1 ];; esac\n" > /usr/local/bin/v4l2-ctl
+(while :; do cat /tmp/sys2/port/authorized; sleep 0.5; done) > /tmp/seen & cam usb /tmp/sys2 2>/tmp/said | grep -q MJPG || true; kill $!
+grep -q Resetting /tmp/said && grep -q 0 /tmp/seen && [ "$(cat /tmp/sys2/port/authorized)" = 1 ] && [ "$(wc -l < /tmp/tries)" = 2 ] && ok "a stuck webcam is reset" || bad reset
 grep -q "RTMP_DEST=rtmp://127.0.0.1/pib/me" /tmp/env && ok "video goes through the connection" || bad dest
 
 dpkg --force-depends -P tt-box >/dev/null 2>&1; rm -f /usr/local/bin/v4l2-ctl

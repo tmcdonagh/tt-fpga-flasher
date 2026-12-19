@@ -21,7 +21,7 @@ Architecture: all
 Maintainer: tt-fpga-flasher
 Section: misc
 Priority: optional
-Depends: fpgas-online-tt, fpgas-online-cam, openssh-client, python3-aiohttp, v4l-utils, jq, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libcamera
+Depends: fpgas-online-tt, fpgas-online-cam, openssh-client, python3-aiohttp, v4l-utils, jq, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libcamera, gstreamer1.0-x
 Description: Connects a Tiny Tapeout FPGA board on a Pi to a box server
 X
 mkdir -p dist; dpkg-deb --root-owner-group -b "$root" dist/tt-box.deb >/dev/null; echo pi/dist/tt-box.deb

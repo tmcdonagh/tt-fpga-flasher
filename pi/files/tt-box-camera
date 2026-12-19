@@ -11,6 +11,17 @@ usb() {
   for d in "$BYID"/usb-*-video-index0; do [ -e "$d" ] && { echo "$d"; return 0; }; done
   return 1
 }
+set_up() { v4l2-ctl -d "$1" --set-fmt-video=width=1280,height=720,pixelformat=MJPG >/dev/null 2>&1; }
+# Some webcams stop answering until they are plugged in again. This does the same.
+wake() {
+  set_up "$1" && return
+  echo "The camera doesn't answer. Resetting it." >&2
+  port=$(readlink -f "$SYSFS/$(basename "$(readlink -f "$1")")/device/..")/authorized
+  [ -w "$port" ] || return 0
+  echo 0 > "$port"; sleep 2; echo 1 > "$port"
+  for _ in 1 2 3 4 5 6 7 8; do sleep 1; [ -e "$1" ] && set_up "$1" && return; done
+  echo "It still doesn't answer." >&2
+}
 
 mkdir -p "$(dirname "$OUT")"
 {
@@ -21,6 +32,9 @@ mkdir -p "$(dirname "$OUT")"
     echo "WIDTH=1280"
     echo "HEIGHT=720"
   elif dev=$(usb) && v4l2-ctl -d "$dev" --list-formats | grep -q MJPG; then
+    wake "$dev"
+    # In a dim room webcams slow down to get more light. Keep the pictures coming instead.
+    v4l2-ctl -d "$dev" -c exposure_dynamic_framerate=0 >/dev/null 2>&1 || true
     # Most webcams manage 10 pictures a second at this size only as JPEG.
     echo "CAM_SRC=\"v4l2src device=$dev ! image/jpeg,width=1280,height=720 ! jpegdec ! videorate ! videoconvert\""
   fi
