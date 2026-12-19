@@ -5,8 +5,8 @@
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
     "build": "npm run typecheck && esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/main.js --banner:js=\"import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);\"",
-    "dev": "tsx watch src/main.ts",
-    "start": "node dist/main.js"
+    "dev": "cd .. && tsx watch server/src/main.ts",
+    "start": "cd .. && node server/dist/main.js"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
