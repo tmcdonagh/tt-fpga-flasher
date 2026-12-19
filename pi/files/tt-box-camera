@@ -23,19 +23,37 @@ wake() {
   echo "It still doesn't answer." >&2
 }
 
-mkdir -p "$(dirname "$OUT")"
-{
-  echo "RTMP_DEST=rtmp://127.0.0.1/pib/$NAME"
-  echo "FPS=10"
-  if [ "$CAMERA" = ribbon ] || { [ "$CAMERA" = auto ] && ribbon; }; then
-    echo "CAM_SRC=libcamerasrc"
-    echo "WIDTH=1280"
-    echo "HEIGHT=720"
-  elif dev=$(usb) && v4l2-ctl -d "$dev" --list-formats | grep -q MJPG; then
-    wake "$dev"
-    # In a dim room webcams slow down to get more light. Keep the pictures coming instead.
-    v4l2-ctl -d "$dev" -c exposure_dynamic_framerate=0 >/dev/null 2>&1 || true
+# A webcam can be busy for a moment after the last program let go of it.
+formats() {
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if dev=$(usb) && all=$(v4l2-ctl -d "$dev" --list-formats 2>/dev/null) && [ -n "$all" ]; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+if [ "$CAMERA" = ribbon ] || { [ "$CAMERA" = auto ] && ribbon; }; then
+  source="CAM_SRC=libcamerasrc
+WIDTH=1280
+HEIGHT=720"
+elif formats; then
+  wake "$dev"
+  # In a dim room webcams slow down to get more light. Keep the pictures coming instead.
+  v4l2-ctl -d "$dev" -c exposure_dynamic_framerate=0 >/dev/null 2>&1 || true
+  case $all in
     # Most webcams manage 10 pictures a second at this size only as JPEG.
-    echo "CAM_SRC=\"v4l2src device=$dev ! image/jpeg,width=1280,height=720 ! jpegdec ! videorate ! videoconvert\""
-  fi
-} > "$OUT"
+    *MJPG*) kind="image/jpeg,width=1280,height=720 ! jpegdec" ;;
+    *) kind="video/x-raw,width=1280,height=720" ;;
+  esac
+  source="CAM_SRC=\"v4l2src device=$dev ! $kind ! videorate ! videoconvert\""
+else
+  echo "No camera found (CAMERA=$CAMERA)." >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$OUT")"
+cat > "$OUT" <<X
+RTMP_DEST=rtmp://127.0.0.1/pib/$NAME
+FPS=10
+$source
+X

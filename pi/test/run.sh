@@ -23,7 +23,7 @@ report 9004 FPGAMux /tmp/d/verify.json; [ "$(chip /tmp/d/verify.json)" = "tt abc
 
 printf "#!/bin/sh\necho \"[1]: MJPG\"\n" > /usr/local/bin/v4l2-ctl; chmod +x /usr/local/bin/v4l2-ctl
 mkdir -p /tmp/sys/v4l-subdev0 /tmp/none /tmp/id; echo "ov5647 10-0036" > /tmp/sys/v4l-subdev0/name; touch /tmp/id/usb-cam-video-index0
-cam() { printf "NAME=me\nCAMERA=%s\n" "$1" > /tmp/conf; CONF=/tmp/conf OUT=/tmp/env V4L_SYSFS=$2 V4L_BYID=/tmp/id /usr/lib/tt-box/tt-box-camera; cat /tmp/env; }
+cam() { printf "NAME=me\nCAMERA=%s\n" "$1" > /tmp/conf; CONF=/tmp/conf OUT=/tmp/env V4L_SYSFS=$2 V4L_BYID=/tmp/id /usr/lib/tt-box/tt-box-camera && cat /tmp/env; }
 cam auto /tmp/sys | grep -q "CAM_SRC=libcamerasrc" && ok "auto takes the ribbon camera" || bad auto
 cam auto /tmp/none | grep -q "usb-cam-video-index0 ! image/jpeg" && ok "auto falls back to USB" || bad fallback
 cam usb /tmp/sys | grep -q "usb-cam-video-index0" && ok "USB can be forced" || bad usb
@@ -32,6 +32,10 @@ touch /tmp/dev/video1; ln -sf /tmp/dev/video1 /tmp/id/usb-cam-video-index0
 printf "#!/bin/sh\ncase \"\$*\" in *list*) echo MJPG;; *set-fmt*) echo x >> /tmp/tries; [ \$(wc -l < /tmp/tries) -gt 1 ];; esac\n" > /usr/local/bin/v4l2-ctl
 (while :; do cat /tmp/sys2/port/authorized; sleep 0.5; done) > /tmp/seen & cam usb /tmp/sys2 2>/tmp/said | grep -q MJPG || true; kill $!
 grep -q Resetting /tmp/said && grep -q 0 /tmp/seen && [ "$(cat /tmp/sys2/port/authorized)" = 1 ] && [ "$(wc -l < /tmp/tries)" = 2 ] && ok "a stuck webcam is reset" || bad reset
+printf "#!/bin/sh\necho x >> /tmp/busy; [ \$(wc -l < /tmp/busy) -gt 3 ] || { echo busy >&2; exit 1; }; echo MJPG\n" > /usr/local/bin/v4l2-ctl
+cam usb /tmp/sys | grep -q "usb-cam-video-index0" && ok "waits for a busy webcam" || bad busy
+rm /tmp/env; mv /tmp/id /tmp/id2; cam usb /tmp/sys >/dev/null 2>&1 || true; [ ! -e /tmp/env ] && ok "never switches camera by itself" || bad switch
+mv /tmp/id2 /tmp/id; cam usb /tmp/sys >/dev/null
 grep -q "RTMP_DEST=rtmp://127.0.0.1/pib/me" /tmp/env && ok "video goes through the connection" || bad dest
 
 dpkg --force-depends -P tt-box >/dev/null 2>&1; rm -f /usr/local/bin/v4l2-ctl
