@@ -1,4 +1,5 @@
 import { render } from 'solid-js/web';
+import './style.css';
 import { Board } from './board/board.ts';
 import { App } from './ui/App.tsx';
 import { serverApi } from './ui/api.ts';

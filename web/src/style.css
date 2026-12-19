@@ -1,0 +1,376 @@
+/* Base layout */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 16px/1.5 var(--body);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+code {
+  font-family: var(--mono);
+  font-size: .92em;
+}
+
+.quiet {
+  color: var(--quiet);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Forms and keyboard focus */
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  min-height: 40px;
+  padding: 6px 16px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.repo label,
+.clock label {
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+button.plain {
+  all: unset;
+  cursor: pointer;
+  color: var(--link);
+  text-decoration: underline;
+}
+
+button.plain:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+/* Repository and readiness steps */
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 12px;
+  min-height: 48px;
+  padding-block: 4px;
+}
+
+.step .mark {
+  width: 20px;
+  height: 20px;
+  margin-top: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+}
+
+.step-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.ok .mark {
+  color: var(--ok);
+}
+
+.bad .mark {
+  color: var(--bad);
+}
+
+.wait .mark {
+  color: var(--quiet);
+}
+
+/* Loading controls */
+.check {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.load {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+}
+
+.load .quiet {
+  flex-basis: 100%;
+}
+
+progress {
+  flex: 1;
+  min-width: 140px;
+  accent-color: var(--accent);
+}
+
+/* Pins and clock */
+.bits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.bits-name {
+  width: 72px;
+  font-weight: 600;
+}
+
+.clock {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.clock input {
+  width: 130px;
+  padding: 7px 10px;
+}
+
+@media (max-width: 520px) {
+  main {
+    padding: 20px 16px 40px;
+  }
+
+  .row {
+    flex-direction: column;
+  }
+
+  .bits-name {
+    flex-basis: 100%;
+  }
+
+  .bits {
+    gap: 5px;
+  }
+}
+
+/* Look C: solder mask, white silkscreen and gold pads */
+:root {
+  --bg: #14302a;
+  --ink: #f1f3ea;
+  --quiet: #b4c4b8;
+  --link: #f0cf7a;
+  --ok: #8fe3a1;
+  --bad: #ff9d8c;
+  --accent: #e0b64c;
+  --focus: #fff;
+  --body: "DIN Alternate", "Bahnschrift", "Roboto Condensed", "Arial Narrow", Arial, sans-serif;
+  --mono: Consolas, "Liberation Mono", monospace;
+}
+
+main {
+  font-size: 17px;
+}
+
+header {
+  margin-bottom: 26px;
+}
+
+h1 {
+  font-size: 32px;
+  letter-spacing: .01em;
+}
+
+input:not([type]) {
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: #0e241f;
+}
+
+input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+button {
+  border: 2px solid var(--accent);
+  border-radius: 22px;
+  background: transparent;
+}
+
+button:hover:enabled {
+  background: #1f463d;
+}
+
+.repo {
+  margin-bottom: 28px;
+}
+
+.steps,
+.controls {
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  padding: 18px;
+  margin-bottom: 28px;
+}
+
+.about {
+  margin-bottom: 8px;
+}
+
+.about strong {
+  font-size: 22px;
+}
+
+.aside {
+  padding: 0 0 8px 36px;
+}
+
+.load {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 2px dashed #7f978a;
+}
+
+.primary {
+  background: var(--accent);
+  color: #1b1a12;
+  font-weight: 700;
+  padding: 8px 24px;
+}
+
+.primary:hover:enabled {
+  background: #f0cf7a;
+}
+
+.primary:disabled {
+  background: transparent;
+  border-color: #7f978a;
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+h2 {
+  font-size: 24px;
+}
+
+.pins {
+  margin: 14px 0;
+}
+
+.led {
+  width: 30px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  color: var(--quiet);
+}
+
+.led.on {
+  background: #ff4a36;
+  color: #1b1a12;
+  box-shadow: 0 0 14px #ff4a36a6;
+}
+
+.led,
+.switch {
+  margin-right: 6px;
+}
+
+.switch {
+  width: 30px;
+  height: 42px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  border-color: var(--accent);
+}
+
+.switch[aria-checked=true] {
+  background: var(--accent);
+  color: #1b1a12;
+}
+
+.switch[aria-checked=true]:hover:enabled {
+  background: var(--accent);
+}
+
+.switch:disabled {
+  opacity: .75;
+}
+
+/* Notes and errors */
+.note {
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  padding: 8px 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  border: 2px solid var(--bad);
+  border-radius: 3px;
+  color: var(--bad);
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
