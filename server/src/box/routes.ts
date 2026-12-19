@@ -8,7 +8,7 @@ import type { Access, Role } from './access.ts';
 import type { Box } from './box.ts';
 import { VideoError, type Video } from './video.ts';
 
-export type BoxController = Pick<Box, 'state' | 'watch' | 'load' | 'setClock' | 'reset' | 'stop'>;
+export type BoxController = Pick<Box, 'state' | 'watch' | 'load' | 'setClock' | 'reset' | 'refreshOnline' | 'stop'>;
 
 interface Options {
   name: string;
@@ -23,6 +23,7 @@ const COOKIE = 'box_access';
 
 export function addBoxRoutes(app: Hono, opts: Options) {
   const { box, access, video } = opts;
+  const lockWatchers = new Set<() => void>();
   const roleOf = (c: Context) => access.roleOf(getCookie(c, COOKIE));
   const denied = (c: Context, status: 401 | 403, message: string) => c.json({ message }, status);
   const watcher = (c: Context) => {
@@ -59,15 +60,18 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     await next();
   });
 
-  app.get('/api/box', (c) => c.json({
-    name: opts.name, online: box.state.online, role: roleOf(c), locked: access.locked,
-  } satisfies BoxView));
+  app.get('/api/box', async (c) => {
+    await box.refreshOnline();
+    return c.json({
+      name: opts.name, online: box.state.online, role: roleOf(c), locked: access.locked,
+    } satisfies BoxView);
+  });
 
   app.post('/api/box/enter', async (c) => {
     const body = await json(c);
     const entered = typeof body?.code === 'string' ? access.enter(body.code) : null;
     if (!entered) return denied(c, 401, 'This code has been replaced. Scan the new one on the box.');
-    setCookie(c, COOKIE, entered.cookie, { httpOnly: true, secure: true, sameSite: 'Strict', path: '/' });
+    setCookie(c, COOKIE, entered.cookie, { httpOnly: true, secure: true, sameSite: 'Strict', path: '/', maxAge: 30 * 24 * 3600 });
     return c.json({ role: entered.role });
   });
 
@@ -78,6 +82,7 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     c.header('content-encoding', 'identity');
     const response = streamSSE(c, async (stream) => {
       let unwatch = () => {};
+      let tellLock = () => {};
       let keepalive: ReturnType<typeof setInterval> | undefined;
       let finished = false;
       let done!: () => void;
@@ -87,15 +92,18 @@ export function addBoxRoutes(app: Hono, opts: Options) {
         if (finished) return;
         finished = true;
         unwatch();
+        lockWatchers.delete(tellLock);
         if (keepalive) clearInterval(keepalive);
         video.closeStream(id);
         done();
       };
       stream.onAbort(cleanup);
       c.req.raw.signal.addEventListener('abort', () => stream.abort(), { once: true });
-      unwatch = box.watch((state) => {
-        void stream.writeSSE({ id, event: 'box', retry: 2000, data: JSON.stringify(state) });
-      });
+      tellLock = () => {
+        if (!finished) void stream.writeSSE({ id, event: 'box', retry: 2000, data: JSON.stringify({ ...box.state, locked: access.locked }) });
+      };
+      lockWatchers.add(tellLock);
+      unwatch = box.watch(tellLock);
       keepalive = setInterval(() => { void stream.write(': keep-alive\n\n'); }, 15_000);
       keepalive.unref();
       await closed;
@@ -193,6 +201,7 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     const body = await json(c);
     if (typeof body?.on !== 'boolean') return c.json({ message: 'Say whether the controls are locked.' }, 400);
     access.locked = body.on;
+    for (const tell of lockWatchers) tell();
     return c.json({ locked: access.locked });
   });
 

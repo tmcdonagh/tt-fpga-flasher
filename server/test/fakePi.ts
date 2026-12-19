@@ -16,6 +16,7 @@ export class FakePi {
   failNextEnable = false;
   dropOnEnable = false;
   healthRequests = 0;
+  designRequests = 0;
   pinRequests = 0;
   loadHadSerial = false;
   readonly commands: string[] = [];
@@ -28,6 +29,7 @@ export class FakePi {
   private readonly connections = new Set<Duplex>();
   private child?: ChildProcessWithoutNullStreams;
   private present = false;
+  private enabled: string | null = null;
   private port = 0;
 
   constructor() {
@@ -60,6 +62,7 @@ export class FakePi {
 
   async restartBoard() {
     this.present = false;
+    this.enabled = null;
     this.child?.kill();
     for (const peer of this.peers) {
       sendFrame(peer.socket, Buffer.from([0x03, 0xf3]), 0x8);
@@ -92,6 +95,10 @@ export class FakePi {
       this.healthRequests++;
       return json(res, 200, { board: { present: this.present }, kind: this.kind });
     }
+    if (req.method === 'GET' && path === '/designs') {
+      this.designRequests++;
+      return json(res, 200, { enabled: this.enabled, designs: [...new Set(this.uploads.map((upload) => upload.name))] });
+    }
     if (req.method === 'POST' && path === '/bitstream') {
       if (this.peers.size) this.loadHadSerial = true;
       const parts = multipart(await body(req));
@@ -99,7 +106,9 @@ export class FakePi {
       this.commands.push('upload');
       return json(res, 201, { name: parts.name, size: parts.file.length, evicted: [] });
     }
-    if (req.method === 'POST' && path === '/designs/web_flasher/enable') {
+    const enable = /^\/designs\/([a-z0-9_]{1,40})\/enable$/.exec(path);
+    if (req.method === 'POST' && enable) {
+      const name = enable[1]!;
       if (this.peers.size) this.loadHadSerial = true;
       this.commands.push('enable');
       if (this.dropOnEnable) {
@@ -115,7 +124,8 @@ export class FakePi {
       }
       const data = JSON.parse((await body(req)).toString()) as unknown;
       this.enableBodies.push(data);
-      return json(res, 200, { enabled: 'web_flasher', clock_hz: null });
+      this.enabled = name;
+      return json(res, 200, { enabled: name, clock_hz: null });
     }
     json(res, 404, { error: 'not found' });
   }

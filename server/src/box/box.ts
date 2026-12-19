@@ -19,6 +19,8 @@ interface Load {
   info: DesignInfo;
 }
 
+type Running = NonNullable<BoxState['running']>;
+
 /** The one board on the Pi, shared by everyone watching the box. */
 export class Box {
   private current: BoxState = {
@@ -33,6 +35,10 @@ export class Box {
   private lastHealth = -Infinity;
   private stickyProblem = false;
   private stopped = false;
+  private lastDesign?: { name: string; running: Running };
+  private checkDesigns = true;
+  private interruptedLoad = false;
+  private unwatchedHealth?: Promise<void>;
 
   constructor(private readonly opts: { piUrl: string; now?: () => number }) {
     this.now = opts.now ?? Date.now;
@@ -60,7 +66,10 @@ export class Box {
   async load(d: Load): Promise<void> {
     if (this.current.loading) throw new Error(`Loading ${this.current.loading.title}. Try again when it's done.`);
     if (this.stopped) throw new Error('The box is stopped.');
+    if (!/^[0-9a-f]{64}$/.test(d.sha256)) throw new Error('The design has no valid checksum.');
+    const name = `box_${d.sha256.slice(0, 12)}`;
     this.stickyProblem = false;
+    this.interruptedLoad = false;
     this.update({ loading: { title: d.info.title }, problem: null });
     return this.enqueue(async () => {
       try {
@@ -70,22 +79,23 @@ export class Box {
         await this.disconnect();
 
         const form = new FormData();
-        form.append('name', 'web_flasher');
-        form.append('file', new Blob([d.bin.slice().buffer as ArrayBuffer]), 'web_flasher.bin');
-        await this.request('/bitstream', { method: 'POST', body: form });
-        await this.request('/designs/web_flasher/enable', {
+        form.append('name', name);
+        form.append('file', new Blob([d.bin.slice().buffer as ArrayBuffer]), `${name}.bin`);
+        await this.request('/bitstream', { method: 'POST', body: form }, 15_000);
+        await this.request(`/designs/${name}/enable`, {
           method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clock_hz: null }),
-        });
+        }, 30_000);
 
         const loaded = await this.connect();
         await loaded.setPageInputs(false);
         const clock = await loaded.setClock(d.info.clockHz, d.info.limit);
         await loaded.reset();
+        const running: Running = { title: d.info.title, repo: d.repo, sha: d.sha, clock, wantHz: d.info.clockHz, limit: d.info.limit };
+        this.lastDesign = { name, running };
+        this.checkDesigns = false;
+        this.interruptedLoad = false;
         this.stickyProblem = false;
-        this.update({
-          online: true, board: 'ready', problem: null,
-          running: { title: d.info.title, repo: d.repo, sha: d.sha, clock, wantHz: d.info.clockHz, limit: d.info.limit },
-        });
+        this.update({ online: true, board: 'ready', problem: null, running });
       } catch (e) {
         await this.disconnect();
         let message: string;
@@ -94,12 +104,15 @@ export class Box {
           message = running
             ? `The Pi couldn't load the design. ${running.title} is still running.`
             : "The Pi couldn't load the design. Try again.";
+          this.interruptedLoad = false;
           this.update({ online: true, pins: null, problem: message });
         } else if (e instanceof BoardProblem) {
           message = e.message;
           this.update({ pins: null, problem: message });
         } else {
-          message = 'The box disconnected while loading. The old design may have stopped. Try again.';
+          this.checkDesigns = true;
+          this.interruptedLoad = true;
+          message = 'The box disconnected while loading. The old design may have stopped. Checking when the box returns.';
           this.update({ online: false, board: 'missing', running: null, pins: null, problem: message });
         }
         this.stickyProblem = true;
@@ -119,8 +132,10 @@ export class Box {
         if (!running) throw new BoardProblem('No design is running.');
         const board = await this.connect();
         const clock = await board.setClock(hz, running.limit);
+        const changed = { ...running, clock, wantHz: hz };
+        if (this.lastDesign) this.lastDesign.running = changed;
         this.stickyProblem = false;
-        this.update({ running: { ...running, clock, wantHz: hz }, problem: null });
+        this.update({ running: changed, problem: null });
       } catch (e) {
         throw await this.failed(e);
       } finally {
@@ -154,6 +169,26 @@ export class Box {
     void this.enqueue(() => this.disconnect());
   }
 
+  /** Fresh public status without joining the serial work queue. */
+  async refreshOnline(): Promise<void> {
+    if (this.stopped || this.current.loading || this.watchers.size || this.now() - this.lastHealth < 5000) return;
+    if (!this.unwatchedHealth) {
+      this.unwatchedHealth = (async () => {
+        try {
+          const board = await this.refreshHealth();
+          if (board !== 'ready') {
+            this.checkDesigns = true;
+            this.update({ running: null, pins: null });
+          }
+        } catch {
+          this.checkDesigns = true;
+          this.update({ online: false, board: 'missing', running: null, pins: null });
+        }
+      })().finally(() => { this.unwatchedHealth = undefined; });
+    }
+    return this.unwatchedHealth;
+  }
+
   private poll() {
     if (this.polling || this.current.loading || !this.watchers.size || this.stopped) return;
     this.polling = true;
@@ -163,12 +198,14 @@ export class Box {
           const board = await this.refreshHealth();
           if (!this.stickyProblem) this.update({ problem: null });
           if (board !== 'ready') {
+            this.checkDesigns = true;
             await this.disconnect();
             this.update({ running: null, pins: null });
             return;
           }
         }
         if (this.current.board !== 'ready') return;
+        if (this.checkDesigns) await this.recoverDesign();
         const board = await this.connect();
         const pins = await board.readPins();
         this.update({ pins });
@@ -180,7 +217,11 @@ export class Box {
 
   private async ready() {
     const board = await this.refreshHealth();
-    if (board === 'ready') return;
+    if (board === 'ready') {
+      if (this.checkDesigns) await this.recoverDesign();
+      return;
+    }
+    this.checkDesigns = true;
     await this.disconnect();
     this.update({ running: null, pins: null });
     throw new BoardProblem(board === 'not_fpga' ? 'This is not an FPGA board.' : 'The FPGA board is not ready.');
@@ -204,15 +245,39 @@ export class Box {
     }
   }
 
-  private async request(path: string, init: RequestInit) {
-    const res = await this.ask(path, init);
+  private async recoverDesign() {
+    const res = await this.request('/designs', {});
+    let answer: { enabled?: unknown };
+    try {
+      answer = await res.json() as { enabled?: unknown };
+      if (!answer || typeof answer !== 'object') throw new Error('bad designs answer');
+    } catch {
+      throw new ConnectionProblem();
+    }
+    if (typeof answer.enabled !== 'string' && answer.enabled !== null) throw new ConnectionProblem();
+    this.checkDesigns = false;
+    const last = this.lastDesign;
+    const restored = last && answer.enabled === last.name ? last.running : null;
+    if (!restored) this.lastDesign = undefined;
+    let problem = this.current.problem;
+    if (this.interruptedLoad) {
+      problem = restored
+        ? `The box disconnected while loading. ${restored.title} is still running.`
+        : 'The box disconnected while loading. The old design is not running. Try again.';
+    }
+    this.interruptedLoad = false;
+    this.update({ running: restored, problem });
+  }
+
+  private async request(path: string, init: RequestInit, timeout = 3000) {
+    const res = await this.ask(path, init, timeout);
     if (!res.ok) throw new HttpProblem();
     return res;
   }
 
-  private async ask(path: string, init?: RequestInit) {
+  private async ask(path: string, init?: RequestInit, timeout = 3000) {
     try {
-      return await fetch(new URL(path, this.opts.piUrl), { ...init, signal: AbortSignal.timeout(3000) });
+      return await fetch(new URL(path, this.opts.piUrl), { ...init, signal: AbortSignal.timeout(timeout) });
     } catch {
       throw new ConnectionProblem();
     }
@@ -231,6 +296,7 @@ export class Box {
     board.onLost(() => {
       if (this.board !== board) return;
       this.board = undefined;
+      this.checkDesigns = true;
       this.update({ running: null, pins: null });
     });
     this.board = board;
@@ -254,11 +320,12 @@ export class Box {
 
   private async lost(offline: boolean) {
     await this.disconnect();
-    this.stickyProblem = false;
+    this.checkDesigns = true;
+    if (!this.interruptedLoad) this.stickyProblem = false;
     this.update({
       online: offline ? false : this.current.online,
       board: 'missing', running: null, pins: null,
-      problem: offline ? 'The box is not answering. Trying again.' : 'The board disconnected. Reconnecting.',
+      problem: this.interruptedLoad ? this.current.problem : offline ? 'The box is not answering. Trying again.' : 'The board disconnected. Reconnecting.',
     });
   }
 

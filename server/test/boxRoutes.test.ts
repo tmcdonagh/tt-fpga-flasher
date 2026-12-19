@@ -34,6 +34,7 @@ class FakeBox implements BoxController {
   loaded: unknown;
   clocks: number[] = [];
   resets = 0;
+  refreshes = 0;
   private readonly watchers = new Set<(s: BoxState) => void>();
 
   watch(tell: (s: BoxState) => void) {
@@ -47,6 +48,7 @@ class FakeBox implements BoxController {
   }
   async setClock(hz: number) { this.clocks.push(hz); }
   async reset() { this.resets++; }
+  async refreshOnline() { this.refreshes++; }
   stop() { this.watchers.clear(); }
   emit() { for (const tell of this.watchers) tell(this.state); }
 }
@@ -150,6 +152,7 @@ describe('access and information', () => {
     expect(entered.headers.get('set-cookie')).toContain('HttpOnly');
     expect(entered.headers.get('set-cookie')).toContain('Secure');
     expect(entered.headers.get('set-cookie')).toContain('SameSite=Strict');
+    expect(entered.headers.get('set-cookie')).toContain('Max-Age=2592000');
     access.renewGuestCode();
     const old = await post('/api/box/enter', { code: GUEST_CODE }, null);
     expect(old.status).toBe(401);
@@ -157,6 +160,13 @@ describe('access and information', () => {
     expect(JSON.parse(oldText)).toEqual({ message: 'This code has been replaced. Scan the new one on the box.' });
     expect(oldText).not.toContain(SECRET_TITLE);
     expect(mediaFetch).not.toHaveBeenCalled();
+  });
+
+  test('public information refreshes a stale health answer', async () => {
+    start();
+    const info = await app.request('/api/box');
+    expect(info.status).toBe(200);
+    expect(box.refreshes).toBe(1);
   });
 
   test('every protected route without a cookie is 401 and leaks no design name', async () => {
@@ -272,6 +282,17 @@ describe('events and video', () => {
     await vi.advanceTimersByTimeAsync(15_000);
     const comment = await reader.read();
     expect(new TextDecoder().decode(comment.value)).toBe(': keep-alive\n\n');
+  });
+
+  test('events include the lock and tell open pages as soon as it changes', async () => {
+    start();
+    const stream = await openStream();
+    expect(stream.first).toContain('"locked":false');
+    const changed = await post('/api/box/lock', { on: true }, 'owner');
+    expect(changed.status).toBe(200);
+    const next = await stream.reader.read();
+    expect(next.done).toBe(false);
+    expect(new TextDecoder().decode(next.value)).toContain('"locked":true');
   });
 
   test('public watching needs no code, but loading still does', async () => {
