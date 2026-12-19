@@ -68,6 +68,8 @@ export interface BoxState {
   problem: string | null;
 }
 
+export type BoxEvent = BoxState & Pick<BoxView, 'locked'>;
+
 export interface BoxView {
   name: string;
   online: boolean;

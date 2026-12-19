@@ -48,6 +48,7 @@ test('look C meets accessibility and narrow-layout rules without remote resource
     expect(contrast(color(outline!), bg), `${selector} outline contrast`).toBeGreaterThanOrEqual(3);
   }
   expect(css).not.toMatch(/@import|url\s*\(|https?:/i);
+  expect(declaration('.box-video', 'aspect-ratio')).toBe('16 / 9');
   for (const selector of ['.about', '.quiet', '.step-body', '.note', '.problem']) {
     expect(declaration(selector, 'overflow-wrap'), `${selector} wraps long content`).toBe('anywhere');
   }

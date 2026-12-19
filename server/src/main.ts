@@ -53,7 +53,9 @@ const app = createApp({
   ...(box && { box }),
 });
 
-app.use('*', serveStatic({ root: env.WEB_DIR ?? 'web/dist' }));
+const webDir = env.WEB_DIR ?? 'web/dist';
+app.get('/box', serveStatic({ root: webDir, rewriteRequestPath: () => '/index.html' }));
+app.use('*', serveStatic({ root: webDir }));
 
 const port = number('PORT', 8080);
 serve({ fetch: app.fetch, port }, () => console.log(`Listening on port ${port}`));
