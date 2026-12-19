@@ -78,7 +78,7 @@ export class Video {
     } catch (e) {
       this.sessions.delete(id);
       if (e instanceof VideoError) throw e;
-      throw new VideoError('unavailable', 'Video is not available right now. Try again.');
+      throw new VideoError('unavailable', "The camera isn't sending video right now. Trying again.");
     }
   }
 

@@ -13,9 +13,9 @@ COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/server/examples.json server/examples.json
 COPY --from=build /app/web/dist web/dist
 COPY LICENSE .
-RUN mkdir /data && chown node:node /data
+RUN mkdir /data /box && chown node:node /data /box
 USER node
-ENV NODE_ENV=production CACHE_DIR=/data
+ENV NODE_ENV=production CACHE_DIR=/data BOX_DATA_DIR=/box
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "server/dist/main.js"]

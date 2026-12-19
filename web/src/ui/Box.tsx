@@ -39,6 +39,7 @@ export function Box(props: BoxProps) {
   const online = () => current()?.online ?? info()?.online ?? false;
   const locked = () => current()?.locked ?? info()?.locked ?? false;
   const running = () => current()?.running ?? null;
+  const canWatch = () => !!role() || !!info()?.public;
   const canControl = () => !!role() && (role() === 'owner' || !locked());
   const guestLink = () => `${window.location.origin}/box#${guestCode()}`;
 
@@ -62,7 +63,7 @@ export function Box(props: BoxProps) {
   };
 
   const beginCamera = async () => {
-    if (!alive || camera || document.hidden || !role() || !online() || !streamId || !video) return;
+    if (!alive || camera || document.hidden || !canWatch() || !online() || !streamId || !video) return;
     const generation = cameraGeneration;
     setCameraProblem('Connecting to the camera…');
     const attempt = openCamera({
@@ -89,7 +90,7 @@ export function Box(props: BoxProps) {
   };
 
   function scheduleCamera() {
-    if (!alive || camera || cameraTimer || document.hidden || !role() || !online() || !streamId) return;
+    if (!alive || camera || cameraTimer || document.hidden || !canWatch() || !online() || !streamId) return;
     const wait = WAITS[Math.min(cameraRetry, WAITS.length - 1)]!;
     cameraRetry++;
     cameraTimer = setTimeout(() => {
@@ -112,7 +113,7 @@ export function Box(props: BoxProps) {
       const answer = await api.view();
       if (!alive) return;
       setInfo(answer);
-      if (!answer.role) {
+      if (!answer.role && !answer.public) {
         stopEvents();
         setCurrent(null);
         setEntryProblem(REPLACED);
@@ -125,7 +126,7 @@ export function Box(props: BoxProps) {
   };
 
   const startEvents = () => {
-    if (closeEvents || !role()) return;
+    if (closeEvents || !canWatch()) return;
     closeEvents = openEvents({
       error: () => { void eventsError(); },
       state: (next, id) => {
@@ -162,7 +163,7 @@ export function Box(props: BoxProps) {
       if (!alive) return;
       setInfo(answer);
       setNotConfigured(false);
-      if (answer.role) {
+      if (answer.role || answer.public) {
         startEvents();
         if (answer.role === 'owner' && !guestCode()) {
           const code = await api.code().catch(() => '');
@@ -199,12 +200,12 @@ export function Box(props: BoxProps) {
   onMount(() => {
     void enter();
     const poll = setInterval(() => {
-      if (!document.hidden && !role()) void refresh();
+      if (!document.hidden && !canWatch()) void refresh();
     }, 10_000);
     const visible = () => {
       if (document.hidden) {
         stopCamera();
-      } else if (role()) {
+      } else if (canWatch()) {
         scheduleCamera();
       } else {
         void refresh();
@@ -280,71 +281,70 @@ export function Box(props: BoxProps) {
       </header>
       <Show when={notConfigured()}><p>No box is set up.</p></Show>
       <Show when={problem()}><p class="problem" role="alert">{problem()}</p></Show>
-      <Show when={!role() && !notConfigured()}>
+      <Show when={!canWatch() && !notConfigured()}>
         <p>{entryProblem() || 'Scan the code on the box to see it.'}</p>
       </Show>
 
-      <Show when={role() && current()}>
-        <Show when={!online()}><p class="problem" role="status">The box is offline. Waiting for it to come back.</p></Show>
+      <Show when={canWatch() && current()}>
+        <Show when={!online() && !current()!.problem}><p class="problem" role="status">The box is offline. Waiting for it to come back.</p></Show>
         <Show when={current()!.problem}><p class="problem" role="alert">{current()!.problem}</p></Show>
         <Show when={loadingTitle()}><p class="note" role="status">Loading {loadingTitle()}…</p></Show>
 
-        <Show when={online()}>
-          <section class="box-watch" aria-label="Live box">
-            <div class="box-video">
-              <video ref={video} autoplay muted playsinline aria-label="Live view of the box" />
-              <Show when={cameraProblem()}><p class="box-camera-note" role="status" aria-live="polite">{cameraProblem()}</p></Show>
-            </div>
+        {/* Hidden, not removed: a moment without Wi-Fi must not lose a link someone typed. */}
+        <section class="box-watch" aria-label="Live box" hidden={!online()}>
+          <div class="box-video">
+            <video ref={video} autoplay muted playsinline aria-label="Live view of the box" />
+            <Show when={cameraProblem()}><p class="box-camera-note" role="status" aria-live="polite">{cameraProblem()}</p></Show>
+          </div>
 
-            <Show when={running()}>{(now) => (
-              <section class="controls box-running">
-                <h2>Running: {now().title}</h2>
-                <p class="quiet">
-                  <a href={`https://github.com/${now().repo}`} target="_blank" rel="noreferrer">{now().repo}</a>, commit{' '}
-                  <code>{now().sha.slice(0, 7)}</code> · {formatHz(now().clock.actualHz)}
-                </p>
-                <p class="quiet">It stays until the box is switched off.</p>
-                <div class="pins">
-                  <div role="group" aria-label="Outputs" class="bits">
-                    <span class="bits-name">Outputs</span>
-                    <Index each={BITS}>{(bit) => {
-                      const on = () => !!((current()?.pins?.outputs ?? 0) & (1 << bit()));
-                      return <span class="led" classList={{ on: on() }} role="img" aria-label={`Output ${bit()}: ${on() ? 'on' : 'off'}`}>{bit()}</span>;
-                    }}</Index>
-                  </div>
-                  <div role="group" aria-label="Switches on the board" class="bits">
-                    <span class="bits-name">Switches on the board</span>
-                    <Index each={BITS}>{(bit) => {
-                      const on = () => !!((current()?.pins?.inputs ?? 0) & (1 << bit()));
-                      return <span class="switch" classList={{ on: on() }} role="img" aria-label={`Switch ${bit()}: ${on() ? 'on' : 'off'}`}>{bit()}</span>;
-                    }}</Index>
-                  </div>
+          <Show when={running()}>{(now) => (
+            <section class="controls box-running">
+              <h2>Running: {now().title}</h2>
+              <p class="quiet">
+                <a href={`https://github.com/${now().repo}`} target="_blank" rel="noreferrer">{now().repo}</a>, commit{' '}
+                <code>{now().sha.slice(0, 7)}</code> · {formatHz(now().clock.actualHz)}
+              </p>
+              <p class="quiet">It stays until the box is switched off.</p>
+              <div class="pins">
+                <div role="group" aria-label="Outputs" class="bits">
+                  <span class="bits-name">Outputs</span>
+                  <Index each={BITS}>{(bit) => {
+                    const on = () => !!((current()?.pins?.outputs ?? 0) & (1 << bit()));
+                    return <span class="led" classList={{ on: on() }} role="img" aria-label={`Output ${bit()}: ${on() ? 'on' : 'off'}`}>{bit()}</span>;
+                  }}</Index>
                 </div>
-                <Show when={canControl()}>
-                  <div class="box-reset"><button type="button" disabled={acting()} onClick={() => void act(() => api.reset())}>Reset</button></div>
-                  <form class="clock" onSubmit={setClock}>
-                    <label for="clock">Clock</label>
-                    <input id="clock" value={clockText()} onInput={(e) => setClockText(e.currentTarget.value)} autocomplete="off" />
-                    <button type="submit" disabled={acting()}>Set clock</button>
-                  </form>
-                  <Show when={note()}><p class="note">{note()}</p></Show>
-                </Show>
-              </section>
-            )}</Show>
+                <div role="group" aria-label="Switches on the board" class="bits">
+                  <span class="bits-name">Switches on the board</span>
+                  <Index each={BITS}>{(bit) => {
+                    const on = () => !!((current()?.pins?.inputs ?? 0) & (1 << bit()));
+                    return <span class="switch" classList={{ on: on() }} role="img" aria-label={`Switch ${bit()}: ${on() ? 'on' : 'off'}`}>{bit()}</span>;
+                  }}</Index>
+                </div>
+              </div>
+              <Show when={canControl()}>
+                <div class="box-reset"><button type="button" disabled={acting()} onClick={() => void act(() => api.reset())}>Reset</button></div>
+                <form class="clock" onSubmit={setClock}>
+                  <label for="clock">Clock</label>
+                  <input id="clock" value={clockText()} onInput={(e) => setClockText(e.currentTarget.value)} autocomplete="off" />
+                  <button type="submit" disabled={acting()}>Set clock</button>
+                </form>
+                <Show when={note()}><p class="note">{note()}</p></Show>
+              </Show>
+            </section>
+          )}</Show>
 
-            <Show when={canControl()} fallback={<p class="note">Only the owner can load designs right now.</p>}>
-              <RepoCheck api={api} ref={(value) => { repository = value; }}>
-                <div class="load">
-                  <p class="quiet">Unplug anything wired to the board that isn't meant for this design. A new design can drive those pins.</p>
-                  <button type="button" class="primary" onClick={() => void load()}
-                    disabled={!repository.chosen() || !repository.status()?.design || current()!.board !== 'ready' || !!current()!.loading || loadingHere() || acting()}>
-                    Load onto the box
-                  </button>
-                </div>
-              </RepoCheck>
-            </Show>
-          </section>
-        </Show>
+          <Show when={canControl()} fallback={<p class="note">{role() ? 'Only the owner can load designs right now.' : 'Scan the code on the box to load a design.'}</p>}>
+            <RepoCheck api={api} ref={(value) => { repository = value; }}>
+              <div class="load">
+                <p class="quiet">Unplug anything wired to the board that isn't meant for this design. A new design can drive those pins.</p>
+                <button type="button" class="primary" onClick={() => void load()}
+                  disabled={!repository.chosen() || !repository.status()?.design || current()!.board !== 'ready' || !!current()!.loading || loadingHere() || acting()}>
+                  Load onto the box
+                </button>
+              </div>
+            </RepoCheck>
+          </Show>
+        </section>
       </Show>
 
       <Show when={role() === 'owner'}>

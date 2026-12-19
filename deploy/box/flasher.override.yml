@@ -1,0 +1,25 @@
+# Added to the flasher's own compose file, this gives it the page /box.
+services:
+  flasher:
+    environment:
+      BOX_NAME: "${BOX_NAME:-FPGA box}"
+      # The board program on the Pi, and where its video comes in.
+      BOX_PI_URL: "${BOX_PI_URL:-http://link:8765}"
+      BOX_VIDEO_URL: "${BOX_VIDEO_URL:?Set BOX_VIDEO_URL, for example http://video:8889/pib/tt-box/whep}"
+      BOX_OWNER_CODE_FILE: /run/secrets/box_owner_code
+      BOX_PUBLIC: "${BOX_PUBLIC:-0}"
+    secrets: [box_owner_code]
+    volumes: ["box:/box"]
+    networks: [box]
+
+secrets:
+  box_owner_code:
+    file: ./secrets/box_owner_code
+
+networks:
+  box:
+    name: tt-fpga-box_box
+    external: true
+
+volumes:
+  box:

@@ -22,7 +22,7 @@ const running = {
 const state = (o: Partial<BoxEvent> = {}): BoxEvent => ({
   online: true, board: 'ready', loading: null, running, pins: { inputs: 0b101, outputs: 0b11 }, problem: null, locked: false, ...o,
 });
-const view = (role: BoxView['role']): BoxView => ({ name: 'Workshop box', online: true, role, locked: false });
+const view = (role: BoxView['role']): BoxView => ({ name: 'Workshop box', online: true, role, public: false, locked: false });
 
 interface Attempt extends CameraAttempt {
   active: boolean;
@@ -173,13 +173,34 @@ describe('watching and controls', () => {
     await opened();
     expect(await screen.findByRole('button', { name: 'Reset' })).toBeTruthy();
     events.state(state({ online: false, board: 'missing', running: null, pins: null, problem: 'The box is not answering. Trying again.' }), 'stream-1');
-    expect(await screen.findByText('The box is offline. Waiting for it to come back.')).toBeTruthy();
+    expect(await screen.findByText('The box is not answering. Trying again.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
-    expect(screen.queryByLabelText(/GitHub link/)).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(attempts[0]!.close).toHaveBeenCalled();
     events.state(state(), 'stream-1');
     expect(await screen.findByRole('button', { name: 'Reset' })).toBeTruthy();
     expect(screen.getByLabelText(/GitHub link/)).toBeTruthy();
+  });
+
+  test('a checked project survives a moment without Wi-Fi', async () => {
+    await opened();
+    await checked();
+    events.state(state({ online: false, board: 'missing', running: null, pins: null }), 'stream-1');
+    expect(await screen.findByText('The box is offline. Waiting for it to come back.')).toBeTruthy();
+    events.state(state(), 'stream-1');
+    expect((await screen.findByRole('button', { name: 'Load onto the box' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText(/GitHub link/) as HTMLInputElement).value).toBe('https://github.com/student/my-chip');
+  });
+
+  test('a public box can be watched without a code, but not controlled', async () => {
+    api.view.mockResolvedValue({ ...view(null), public: true });
+    await opened();
+    expect(await screen.findByRole('heading', { name: 'Running: Blinky' })).toBeTruthy();
+    expect(screen.getByText('Scan the code on the box to load a design.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+    events.error();
+    await waitFor(() => expect(api.view).toHaveBeenCalledTimes(2));
+    expect(closeEvents).not.toHaveBeenCalled();
   });
 
   test('locked guests lose the load form, reset and clock immediately', async () => {

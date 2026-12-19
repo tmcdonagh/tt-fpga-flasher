@@ -63,7 +63,7 @@ export function addBoxRoutes(app: Hono, opts: Options) {
   app.get('/api/box', async (c) => {
     await box.refreshOnline();
     return c.json({
-      name: opts.name, online: box.state.online, role: roleOf(c), locked: access.locked,
+      name: opts.name, online: box.state.online, role: roleOf(c), public: !!opts.public, locked: access.locked,
     } satisfies BoxView);
   });
 
@@ -127,7 +127,7 @@ export function addBoxRoutes(app: Hono, opts: Options) {
     } catch (e) {
       if (e instanceof VideoError && e.kind === 'full') return c.json({ message: e.message }, 503);
       if (e instanceof VideoError && e.kind === 'closed') return c.json({ message: e.message }, 409);
-      return c.json({ message: 'Video is not available right now. Try again.' }, 502);
+      return c.json({ message: "The camera isn't sending video right now. Trying again." }, 502);
     }
   });
 

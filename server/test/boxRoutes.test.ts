@@ -144,7 +144,7 @@ describe('access and information', () => {
     const info = await app.request('/api/box');
     expect(info.status).toBe(200);
     const infoText = await info.text();
-    expect(JSON.parse(infoText)).toEqual({ name: 'Workshop box', online: true, role: null, locked: false });
+    expect(JSON.parse(infoText)).toEqual({ name: 'Workshop box', online: true, role: null, public: false, locked: false });
     expect(infoText).not.toContain(SECRET_TITLE);
 
     const entered = await post('/api/box/enter', { code: GUEST_CODE }, null);

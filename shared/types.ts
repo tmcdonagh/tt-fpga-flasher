@@ -74,6 +74,8 @@ export interface BoxView {
   name: string;
   online: boolean;
   role: 'owner' | 'guest' | null;
+  /** Anyone may watch, without a code. */
+  public: boolean;
   locked: boolean;
 }
 
