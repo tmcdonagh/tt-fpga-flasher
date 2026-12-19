@@ -1,0 +1,28 @@
+Port 2222
+HostKey /keys/host
+PidFile none
+AuthorizedKeysFile /run/secrets/pi_keys
+StrictModes no
+AllowUsers box
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+
+# The Pi may offer its board program here and send video on. Nothing else.
+ForceCommand /bin/false
+PermitTTY no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitUserRC no
+AllowTcpForwarding yes
+GatewayPorts yes
+PermitListen 8765
+PermitOpen video:1935
+
+# Notice a Pi that vanished, so it can take its place again.
+ClientAliveInterval 5
+ClientAliveCountMax 2
+MaxStartups 5:50:20
+LoginGraceTime 15

@@ -1,0 +1,45 @@
+# The two helpers a walk-around Pi needs. The flasher joins the network "box".
+name: tt-fpga-box
+
+services:
+  link:
+    build: ./link
+    image: tt-fpga-box-link:latest
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 48m
+    pids_limit: 50
+    ports: ["${LINK_PORT:-2222}:2222"]
+    volumes:
+      - keys:/keys
+      - ${SECRETS:-./secrets}/pi_keys:/run/secrets/pi_keys:ro
+    networks: [default, box]
+
+  video:
+    image: bluenviron/mediamtx:1.20.1
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "1000:1000"
+    mem_limit: 128m
+    pids_limit: 100
+    environment:
+      # The address phones can reach this server at.
+      MTX_WEBRTCADDITIONALHOSTS: ${VIDEO_HOST:?Set VIDEO_HOST to the public address of this server}
+    ports: ["${VIDEO_PORT:-8189}:8189/udp", "${VIDEO_PORT:-8189}:8189/tcp"]
+    volumes: ["./mediamtx.yml:/mediamtx.yml:ro"]
+    networks: [box, media]
+
+networks:
+  default:
+  # For the board's commands, the camera and setting up video. Closed to the outside.
+  box:
+    internal: true
+  media:
+
+volumes:
+  keys:
