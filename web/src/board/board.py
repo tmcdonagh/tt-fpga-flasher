@@ -140,5 +140,7 @@ def _ff_keep():
                 b.write(a.read())
         os.rename(_FF.backup + '.part', _FF.backup)
     # Both files are complete and checked. Renaming replaces the old ones at once.
-    os.rename(_FF.part, _FF.kept)
+    # When only the clock of a kept design changes, there is no new design to move.
+    if _ff_exists(_FF.part) or not _ff_exists(_FF.kept):
+        os.rename(_FF.part, _FF.kept)
     os.rename(_FF.config + '.part', _FF.config)

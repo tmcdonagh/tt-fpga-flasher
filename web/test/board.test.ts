@@ -100,6 +100,13 @@ describe('keeping', () => {
     expect(fake.read('config.ini.flasher-bak').toString()).toBe(CONFIG);
     expect(fake.read('config.ini').toString()).toContain('clock_frequency = 50\n');
   });
+  test('a kept design can have its clock changed later', async () => {
+    const b = await connect();
+    await b.keepAfterPowerOff((await load(b, 1, 0)).setHz);
+    await b.keepAfterPowerOff((await b.setClock(10, LIMIT)).setHz);
+    await fake.powerCycle();
+    expect(fake.lastBoot()).toEqual(['boot', 'tt_um_web_flasher', sha(design(1)), '10']);
+  });
   test('works on a board without a config file', async () => {
     const b = await connect();
     (await import('node:fs')).rmSync(fake.path('config.ini'));
