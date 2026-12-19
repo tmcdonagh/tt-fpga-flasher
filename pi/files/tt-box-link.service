@@ -1,0 +1,18 @@
+[Unit]
+Description=Connection to the Tiny Tapeout box server
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/lib/tt-box/tt-box-link
+Restart=always
+RestartSec=3
+RestartPreventExitStatus=78
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

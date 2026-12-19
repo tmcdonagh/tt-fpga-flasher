@@ -1,0 +1,92 @@
+#!/usr/bin/python3
+"""Asks the board what it carries and writes the report fpgas-tt reads.
+
+On fpgas.online's own Pis their boot check writes this file, so a report that
+isn't ours and already names the board is left alone."""
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+import aiohttp
+
+DAEMON = os.environ.get("DAEMON", "http://127.0.0.1:8765")
+REPORT = Path(os.environ.get("REPORT", "/run/fpgas-online/verify.json"))
+OURS = "tt-box-report"
+BANNER = b"raw REPL; CTRL-B to exit\r\n>"
+QUESTION = "print('@@' + (type(tt.shuttle).__name__ if globals().get('tt') else 'none'))"
+
+
+def already_reported(serial):
+    try:
+        doc = json.loads(REPORT.read_text())
+    except (OSError, ValueError):
+        return False
+    return doc.get("written_by") != OURS and any(
+        (b.get("identity") or {}).get("usb_serial") == serial for b in doc.get("boards", []))
+
+
+async def until(ws, buf, mark, seconds):
+    while mark not in buf:
+        msg = await asyncio.wait_for(ws.receive(), seconds)
+        if msg.type not in (aiohttp.WSMsgType.BINARY, aiohttp.WSMsgType.TEXT):
+            raise ConnectionError("the board went away")
+        buf += msg.data if isinstance(msg.data, bytes) else msg.data.encode()
+    before, _, after = bytes(buf).partition(mark)
+    buf[:] = after
+    return before
+
+
+async def ask(session):
+    async with session.ws_connect(f"{DAEMON}/serial") as ws:
+        buf = bytearray()
+        for attempt in range(2):
+            await ws.send_bytes(b"\r\x03\x03\x01")
+            await until(ws, buf, BANNER, 5)
+            await ws.send_bytes(QUESTION.encode() + b"\x04")
+            await until(ws, buf, b"@@", 5)
+            kind = (await until(ws, buf, b"\r\n", 5)).decode()
+            await until(ws, buf, b"\x04>", 5)
+            if kind != "none" or attempt:
+                break
+            # The board's own start was cut short: let it start again.
+            await ws.send_bytes(b"\x02\x04")
+            await until(ws, buf, b"soft reboot", 10)
+            await until(ws, buf, b">>> ", 15)
+        await ws.send_bytes(b"\x02")
+        return kind
+
+
+async def main():
+    async with aiohttp.ClientSession() as session:
+        for _ in range(60):
+            try:
+                async with session.get(f"{DAEMON}/health", timeout=aiohttp.ClientTimeout(total=3)) as res:
+                    board = (await res.json())["board"]
+                if board["present"] and board["usb_serial"]:
+                    break
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                pass
+            await asyncio.sleep(1)
+        else:
+            sys.exit("No board found.")
+        serial = board["usb_serial"]
+        if already_reported(serial):
+            return
+        kind = await ask(session)
+        if kind == "none":
+            sys.exit("The board's software didn't start.")
+    chip = "fpga" if kind == "FPGAMux" else "chip"
+    report = {"schema_version": 2, "written_by": OURS, "boards": [{
+        "board": "tt", "variant": "tt-fpga" if chip == "fpga" else "tt", "found": {"serial": serial},
+        "identity": {"chip": chip, "usb_serial": serial}}]}
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    part = REPORT.with_suffix(".part")
+    part.write_text(json.dumps(report) + "\n")
+    part.chmod(0o644)
+    part.rename(REPORT)
+    print(f"Board {serial}: {chip}")
+
+
+asyncio.run(main())

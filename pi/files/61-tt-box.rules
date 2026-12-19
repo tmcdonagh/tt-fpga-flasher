@@ -1,0 +1,2 @@
+# Look at a board whenever one is plugged in.
+ACTION=="add", SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="0005|000f", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tt-box-report.service"

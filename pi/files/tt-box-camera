@@ -1,0 +1,27 @@
+#!/bin/sh
+# Tells fpgas-cam, in its own settings, where to send the video and which camera to use.
+set -eu
+. "${CONF:-/etc/tt-box.conf}"
+OUT=${OUT:-/run/tt-box/camera.env}
+BYID=${V4L_BYID:-/dev/v4l/by-id}
+SYSFS=${V4L_SYSFS:-/sys/class/video4linux}
+
+ribbon() { grep -qsE ' [0-9]+-00[0-9a-f]{2}$' "$SYSFS"/v4l-subdev*/name; }
+usb() {
+  for d in "$BYID"/usb-*-video-index0; do [ -e "$d" ] && { echo "$d"; return 0; }; done
+  return 1
+}
+
+mkdir -p "$(dirname "$OUT")"
+{
+  echo "RTMP_DEST=rtmp://127.0.0.1/pib/$NAME"
+  echo "FPS=10"
+  if [ "$CAMERA" = ribbon ] || { [ "$CAMERA" = auto ] && ribbon; }; then
+    echo "CAM_SRC=libcamerasrc"
+    echo "WIDTH=1280"
+    echo "HEIGHT=720"
+  elif dev=$(usb) && v4l2-ctl -d "$dev" --list-formats | grep -q MJPG; then
+    # Most webcams manage 10 pictures a second at this size only as JPEG.
+    echo "CAM_SRC=\"v4l2src device=$dev ! image/jpeg,width=1280,height=720 ! jpegdec ! videorate ! videoconvert\""
+  fi
+} > "$OUT"

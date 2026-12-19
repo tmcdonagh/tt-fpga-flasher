@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then rm -rf /etc/tt-box; fi
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  rm -rf /run/tt-box
+  if grep -qs tt-box-report /run/fpgas-online/verify.json; then rm -f /run/fpgas-online/verify.json; fi
+  if [ -d /run/systemd/system ]; then systemctl daemon-reload; systemctl try-restart fpgas-cam.service || true; fi
+fi

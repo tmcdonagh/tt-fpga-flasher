@@ -1,0 +1,12 @@
+#!/bin/sh
+# Keeps one connection to the server open: board commands come in, video goes out.
+set -eu
+. /etc/tt-box.conf
+if [ -z "$SERVER" ]; then
+  echo "Set SERVER in /etc/tt-box.conf first."
+  exit 78
+fi
+exec /usr/bin/ssh -N -T -F none -p "$PORT" -i /etc/tt-box/key \
+  -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/tt-box/server_key -o HostKeyAlias=server \
+  -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 -o ExitOnForwardFailure=yes \
+  -R 8765:127.0.0.1:8765 -L 127.0.0.1:1935:video:1935 "box@$SERVER"

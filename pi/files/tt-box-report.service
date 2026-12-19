@@ -1,0 +1,8 @@
+[Unit]
+Description=Find out which Tiny Tapeout board is plugged in
+Wants=fpgas-tt.service
+After=fpgas-tt.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/tt-box/tt-box-report
