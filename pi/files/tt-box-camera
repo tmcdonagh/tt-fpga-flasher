@@ -45,7 +45,7 @@ webcam() {
 
 mkdir -p "$(dirname "$OUT")"
 turn=
-if [ "${UPSIDE_DOWN:-no}" = yes ]; then turn=" ! videoflip method=rotate-180"; fi
+if [ "${UPSIDE_DOWN:-no}" = yes ]; then turn=" ! videoflip video-direction=180"; fi
 
 if [ "$CAMERA" = ribbon ] || { [ "$CAMERA" = auto ] && ribbon; }; then
   from=libcamerasrc
