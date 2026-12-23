@@ -20,6 +20,10 @@ echo "GITHUB_TOKEN=..." > .env
 
 Then open http://localhost:5173. See [docs/deploy.md](docs/deploy.md) for putting it online, and [docs/box.md](docs/box.md) for a board on a Raspberry Pi that people use from their phones.
 
+## AI Usage
+
+This project uses AI heavily. Thomas McDonagh came up with the idea and decided what it should do. Claude wrote the code, the tests and the documentation: Opus 5.5 built the flasher and the Raspberry Pi box, and Opus 5.6 added the example menu.
+
 ## License
 
 Apache 2.0
