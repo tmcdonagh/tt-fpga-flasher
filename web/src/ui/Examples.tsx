@@ -9,6 +9,8 @@ export interface Example {
   needs: string;
   /** The repo is a GitHub template made for copying. */
   template?: boolean;
+  /** The project in Wokwi, for designs that are drawn there and copied there. */
+  wokwi?: string;
 }
 
 export interface ExampleGroup {
@@ -24,7 +26,7 @@ export const EXAMPLE_GROUPS: ExampleGroup[] = [
     open: true,
     examples: [
       {
-        repo: 'tmcdonagh/tt-7-segment-figure-8', title: '7-segment figure 8',
+        repo: 'tmcdonagh/tt-7-segment-figure-8', title: '7-segment figure 8', wokwi: 'https://wokwi.com/projects/478982932458958849',
         about: 'A light runs in a figure 8 on the display. Made in Wokwi.',
         needs: 'nothing',
       },
@@ -77,6 +79,9 @@ export const EXAMPLE_GROUPS: ExampleGroup[] = [
   },
 ];
 
+/** Where to start a copy of your own. */
+const copyUrl = (example: Example) => example.wokwi ?? (example.template && `https://github.com/${example.repo}/generate`);
+
 export function Examples(props: { groups: ExampleGroup[]; onPick: (repo: string) => void }) {
   return (
     <section class="examples" aria-label="Example designs">
@@ -92,11 +97,11 @@ export function Examples(props: { groups: ExampleGroup[]; onPick: (repo: string)
                 <p class="quiet">Plug in: {example.needs}.</p>
                 <div class="example-actions">
                   <button type="button" aria-label={`Try ${example.title}`} onClick={() => props.onPick(example.repo)}>Try it</button>
-                  <Show when={example.template}>
-                    <a href={`https://github.com/${example.repo}/generate`} target="_blank" rel="noreferrer" aria-label={`Make ${example.title} yours`}>Make it yours</a>
-                  </Show>
+                  <Show when={copyUrl(example)}>{(url) => (
+                    <a href={url()} target="_blank" rel="noreferrer" aria-label={`Make ${example.title} yours`}>Make it yours</a>
+                  )}</Show>
                   <a href={`https://github.com/${example.repo}`} target="_blank" rel="noreferrer" aria-label={`${example.title} on GitHub`}>
-                    {example.template ? 'How it works' : 'See it on GitHub'}</a>
+                    {copyUrl(example) ? 'How it works' : 'See it on GitHub'}</a>
                 </div>
               </li>
             )}</For>
