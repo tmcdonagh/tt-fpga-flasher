@@ -2,6 +2,7 @@ import { render } from 'solid-js/web';
 import './style.css';
 import { Board } from './board/board.ts';
 import { App } from './ui/App.tsx';
+import { EXAMPLE_GROUPS } from './ui/Examples.tsx';
 import { serverApi } from './ui/api.ts';
 import { Box } from './ui/Box.tsx';
 
@@ -14,4 +15,6 @@ const connect = 'serial' in navigator
 
 const root = document.getElementById('root')!;
 if (window.location.pathname === '/box') render(() => <Box />, root);
-else render(() => <App api={serverApi} connect={connect} />, root);
+else if (/^\/testing\/?$/.test(window.location.pathname)) {
+  render(() => <App api={serverApi} connect={connect} exampleGroups={EXAMPLE_GROUPS} />, root);
+} else render(() => <App api={serverApi} connect={connect} />, root);

@@ -2,12 +2,14 @@ import { createSignal, onCleanup, Show } from 'solid-js';
 import type { Board } from '../board/board.ts';
 import type { Api } from './api.ts';
 import { Controls, type Running } from './Controls.tsx';
+import type { ExampleGroup } from './Examples.tsx';
 import { RepoCheck, Step, type RepoCheckValue } from './RepoCheck.tsx';
 
 export interface AppProps {
   api: Api;
   /** Asks the person for a board and connects to it; null in browsers without Web Serial. */
   connect: (() => Promise<Board>) | null;
+  exampleGroups?: ExampleGroup[];
 }
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -101,7 +103,7 @@ export function App(props: AppProps) {
         <p>Run your Tiny Tapeout project on a real FPGA board, straight from your GitHub repo.</p>
       </header>
 
-      <RepoCheck api={props.api} ref={(value) => { repository = value; }}>
+      <RepoCheck api={props.api} exampleGroups={props.exampleGroups} ref={(value) => { repository = value; }}>
         <Show when={props.connect} fallback={
           <Step message={{ tone: 'bad', text: 'This browser can\'t talk to the board. Use Chrome or Edge on a computer' }} />
         }>

@@ -1,6 +1,7 @@
 import { createMemo, createResource, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
 import type { CommitStatus, RepoStatus } from '../../../shared/types.ts';
 import type { Api } from './api.ts';
+import { Examples, type ExampleGroup } from './Examples.tsx';
 import { fpgaMessage, gdsMessage, type Message } from './messages.ts';
 
 const LOOK_AGAIN_MS = 20_000;
@@ -16,6 +17,8 @@ export interface RepoCheckValue {
 export function RepoCheck(props: {
   api: Pick<Api, 'repo' | 'examples'>;
   ref: (value: RepoCheckValue) => void;
+  /** Shown as a menu instead of the server's plain list of examples. */
+  exampleGroups?: ExampleGroup[] | undefined;
   children?: JSX.Element;
 }) {
   const [link, setLink] = createSignal('');
@@ -23,7 +26,7 @@ export function RepoCheck(props: {
   const [status, setStatus] = createSignal<RepoStatus | null>(null);
   const [repoProblem, setRepoProblem] = createSignal('');
   const [olderChosen, setOlderChosen] = createSignal('');
-  const [examples] = createResource(() => props.api.examples().catch(() => []));
+  const [examples] = createResource(() => props.exampleGroups ? [] : props.api.examples().catch(() => []));
 
   let asked = '';
   let question = 0;
@@ -43,6 +46,7 @@ export function RepoCheck(props: {
       if (mine === question) setChecking(false);
     }
   };
+  const pick = (example: string) => { setLink(example); void check(example); };
   const waiting = () => {
     const now = status()?.latest;
     return now?.gds.state === 'running' || now?.fpga.state === 'running';
@@ -76,11 +80,12 @@ export function RepoCheck(props: {
         <Show when={examples()?.length}>
           <p class="quiet">Nothing of your own yet? Try{' '}
             <For each={examples()}>{(example, i) => (
-              <>{i() > 0 && ', '}<button type="button" class="plain" onClick={() => { setLink(example); void check(example); }}>{example}</button></>
+              <>{i() > 0 && ', '}<button type="button" class="plain" onClick={() => pick(example)}>{example}</button></>
             )}</For>
           </p>
         </Show>
       </form>
+      <Show when={props.exampleGroups}>{(groups) => <Examples groups={groups()} onPick={pick} />}</Show>
       <Show when={repoProblem()}><p class="problem" role="alert">{repoProblem()}</p></Show>
 
       <section class="steps" aria-label="Ready to load?" aria-live="polite">

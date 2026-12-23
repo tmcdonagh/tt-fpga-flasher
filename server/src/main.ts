@@ -56,7 +56,9 @@ const app = createApp({
 });
 
 const webDir = env.WEB_DIR ?? 'web/dist';
-app.get('/box', serveStatic({ root: webDir, rewriteRequestPath: () => '/index.html' }));
+for (const page of ['/box', '/testing', '/testing/']) {
+  app.get(page, serveStatic({ root: webDir, rewriteRequestPath: () => '/index.html' }));
+}
 app.use('*', serveStatic({ root: webDir }));
 
 const port = number('PORT', 8080);

@@ -92,6 +92,42 @@ button.plain:focus-visible {
   outline: 3px solid var(--focus);
 }
 
+/* Example menu */
+.examples {
+  margin-bottom: 28px;
+}
+
+.examples details {
+  border: 1px solid #7f978a;
+  border-radius: 3px;
+  margin-top: 8px;
+}
+
+.examples summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+.examples ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px;
+}
+
+.examples li {
+  padding: 12px 0;
+  border-top: 1px dashed #7f978a;
+}
+
+.example-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  margin-top: 8px;
+}
+
 /* Repository and readiness steps */
 .about {
   display: flex;

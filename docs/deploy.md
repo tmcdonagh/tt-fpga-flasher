@@ -13,7 +13,7 @@ Needs Docker with Compose, a domain name pointing at the machine, and ports 80 a
 | `CACHE_MB` | 200 | Hard limit for stored designs |
 | `MIN_FREE_MB` | 500 | Stop storing when the disk has less free than this |
 
-Edit `server/examples.json` to change the "Try" links, then rebuild.
+Edit `server/examples.json` to change the "Try" links, then rebuild. The example menu on `/testing/` is in `web/src/ui/Examples.tsx`.
 
 The same steps work on a Raspberry Pi with a 64-bit system. Build it on the Pi itself.
 
