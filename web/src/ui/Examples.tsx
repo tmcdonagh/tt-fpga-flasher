@@ -36,13 +36,38 @@ export const EXAMPLE_GROUPS: ExampleGroup[] = [
     ],
   },
   {
-    title: 'More designs',
+    title: 'Nothing to plug in',
     examples: [
+      {
+        repo: 'tmcdonagh/tt-name-speller', title: 'Name speller', template: true,
+        about: 'Spells your name on the display, one letter at a time. Switches 1 to 3 make it faster, backward and pause.',
+        needs: 'nothing',
+      },
+      {
+        repo: 'tmcdonagh/tt-dice', title: 'Dice', template: true,
+        about: 'Flip switch 1 to roll. Your die can have 2 to 99 sides.',
+        needs: 'nothing',
+      },
+      {
+        repo: 'tmcdonagh/tt-combination-lock', title: 'Combination lock', template: true,
+        about: 'Opens only when all eight switches match a secret code.',
+        needs: 'nothing',
+      },
+      {
+        repo: 'tmcdonagh/tt-logic-gates', title: 'Logic gates', template: true,
+        about: 'A wire, NOT, AND, OR and a latch that remembers, each with its own switches and light.',
+        needs: 'nothing',
+      },
       {
         repo: 'tmcdonagh/tt-7-segment-figure-8', title: '7-segment figure 8',
         about: 'A light runs in a figure 8 on the display. Made in Wokwi.',
         needs: 'nothing',
       },
+    ],
+  },
+  {
+    title: 'More designs',
+    examples: [
       {
         repo: 'tmcdonagh/tt26d-guitar-pedal', title: 'Silicon guitar pedal',
         about: 'Distortion, phaser, tremolo and echo for a guitar.',

@@ -15,7 +15,7 @@ function show(menu: boolean) {
 
 test('the menu shows one open group and keeps the rest closed', () => {
   show(true);
-  expect([...document.querySelectorAll('details')].map((d) => d.open)).toEqual([true, false]);
+  expect([...document.querySelectorAll('details')].map((d) => d.open)).toEqual([true, false, false]);
 });
 
 test('trying an example fills in the link and checks it', async () => {
@@ -29,7 +29,8 @@ test('trying an example fills in the link and checks it', async () => {
 test('only templates can be made yours', () => {
   show(true);
   const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')).filter((href) => href?.endsWith('/generate'));
-  expect(links).toEqual(['https://github.com/tmcdonagh/tt-bouncing-name/generate', 'https://github.com/tmcdonagh/tt-name-invaders/generate']);
+  expect(links).toEqual(['tt-bouncing-name', 'tt-name-invaders', 'tt-name-speller', 'tt-dice', 'tt-combination-lock', 'tt-logic-gates']
+    .map((repo) => `https://github.com/tmcdonagh/${repo}/generate`));
 });
 
 test('without a menu the page keeps its plain list', async () => {
