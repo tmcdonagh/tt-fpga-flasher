@@ -26,12 +26,16 @@ test('trying an example fills in the link and checks it', async () => {
   expect(examples).not.toHaveBeenCalled();
 });
 
-test('the figure 8 is made yours in Wokwi', () => {
+test('the figure 8 shows how it works in Wokwi, and links to GitHub too', () => {
   show(true);
-  expect(screen.getByRole('link', { name: 'Make 7-segment figure 8 yours' }).getAttribute('href')).toBe('https://wokwi.com/projects/478982932458958849');
+  const links = [...screen.getByText('7-segment figure 8').closest('li')!.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
+  expect(links).toEqual([
+    ['How it works', 'https://wokwi.com/projects/478982932458958849'],
+    ['See it on GitHub', 'https://github.com/tmcdonagh/tt-7-segment-figure-8'],
+  ]);
 });
 
-test('only templates can be copied on GitHub', () => {
+test('only templates can be made yours', () => {
   show(true);
   const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')).filter((href) => href?.endsWith('/generate'));
   expect(links).toEqual(['tt-name-invaders', 'tt-name-speller', 'tt-dice', 'tt-combination-lock', 'tt-logic-gates', 'tt-bouncing-name']
