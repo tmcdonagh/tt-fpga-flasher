@@ -20,13 +20,13 @@ export interface ExampleGroup {
 /** The examples on the front page. The /box page has its own list in server/examples.json. */
 export const EXAMPLE_GROUPS: ExampleGroup[] = [
   {
-    title: 'Put your name in a chip',
+    title: 'Start here',
     open: true,
     examples: [
       {
-        repo: 'tmcdonagh/tt-bouncing-name', title: 'Bouncing name', template: true,
-        about: 'Your name bounces around the screen and changes color at every edge.',
-        needs: 'Tiny VGA Pmod and a VGA monitor',
+        repo: 'tmcdonagh/tt-7-segment-figure-8', title: '7-segment figure 8',
+        about: 'A light runs in a figure 8 on the display. Made in Wokwi.',
+        needs: 'nothing',
       },
       {
         repo: 'tmcdonagh/tt-name-invaders', title: 'Name Invaders', template: true,
@@ -58,16 +58,16 @@ export const EXAMPLE_GROUPS: ExampleGroup[] = [
         about: 'A wire, NOT, AND, OR and a latch that remembers, each with its own switches and light.',
         needs: 'nothing',
       },
-      {
-        repo: 'tmcdonagh/tt-7-segment-figure-8', title: '7-segment figure 8',
-        about: 'A light runs in a figure 8 on the display. Made in Wokwi.',
-        needs: 'nothing',
-      },
     ],
   },
   {
     title: 'More designs',
     examples: [
+      {
+        repo: 'tmcdonagh/tt-bouncing-name', title: 'Bouncing name', template: true,
+        about: 'Your name bounces around the screen and changes color at every edge.',
+        needs: 'Tiny VGA Pmod and a VGA monitor',
+      },
       {
         repo: 'tmcdonagh/tt26d-guitar-pedal', title: 'Silicon guitar pedal',
         about: 'Distortion, phaser, tremolo and echo for a guitar.',

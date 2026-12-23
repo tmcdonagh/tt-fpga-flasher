@@ -29,7 +29,7 @@ test('trying an example fills in the link and checks it', async () => {
 test('only templates can be made yours', () => {
   show(true);
   const links = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')).filter((href) => href?.endsWith('/generate'));
-  expect(links).toEqual(['tt-bouncing-name', 'tt-name-invaders', 'tt-name-speller', 'tt-dice', 'tt-combination-lock', 'tt-logic-gates']
+  expect(links).toEqual(['tt-name-invaders', 'tt-name-speller', 'tt-dice', 'tt-combination-lock', 'tt-logic-gates', 'tt-bouncing-name']
     .map((repo) => `https://github.com/tmcdonagh/${repo}/generate`));
 });
 
