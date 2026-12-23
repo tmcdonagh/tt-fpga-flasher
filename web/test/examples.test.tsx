@@ -26,12 +26,12 @@ test('trying an example fills in the link and checks it', async () => {
   expect(examples).not.toHaveBeenCalled();
 });
 
-test('the figure 8 shows how it works in Wokwi, and links to GitHub too', () => {
+test('the figure 8 links to Wokwi and GitHub', () => {
   show(true);
   const links = [...screen.getByText('7-segment figure 8').closest('li')!.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
   expect(links).toEqual([
-    ['How it works', 'https://wokwi.com/projects/478982932458958849'],
-    ['See it on GitHub', 'https://github.com/tmcdonagh/tt-7-segment-figure-8'],
+    ['Wokwi', 'https://wokwi.com/projects/478982932458958849'],
+    ['GitHub', 'https://github.com/tmcdonagh/tt-7-segment-figure-8'],
   ]);
 });
 

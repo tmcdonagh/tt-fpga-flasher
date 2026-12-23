@@ -98,10 +98,10 @@ export function Examples(props: { groups: ExampleGroup[]; onPick: (repo: string)
                     <a href={`https://github.com/${example.repo}/generate`} target="_blank" rel="noreferrer" aria-label={`Make ${example.title} yours`}>Make it yours</a>
                   </Show>
                   <Show when={example.wokwi}>{(url) => (
-                    <a href={url()} target="_blank" rel="noreferrer" aria-label={`How ${example.title} works, in Wokwi`}>How it works</a>
+                    <a href={url()} target="_blank" rel="noreferrer" aria-label={`${example.title} on Wokwi`}>Wokwi</a>
                   )}</Show>
                   <a href={`https://github.com/${example.repo}`} target="_blank" rel="noreferrer" aria-label={`${example.title} on GitHub`}>
-                    {example.template ? 'How it works' : 'See it on GitHub'}</a>
+                    {example.template ? 'How it works' : example.wokwi ? 'GitHub' : 'See it on GitHub'}</a>
                 </div>
               </li>
             )}</For>
