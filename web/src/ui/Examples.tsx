@@ -17,7 +17,7 @@ export interface ExampleGroup {
   examples: Example[];
 }
 
-/** The examples on the /testing/ page. The front page has its own list in server/examples.json. */
+/** The examples on the front page. The /box page has its own list in server/examples.json. */
 export const EXAMPLE_GROUPS: ExampleGroup[] = [
   {
     title: 'Put your name in a chip',

@@ -15,6 +15,4 @@ const connect = 'serial' in navigator
 
 const root = document.getElementById('root')!;
 if (window.location.pathname === '/box') render(() => <Box />, root);
-else if (/^\/testing\/?$/.test(window.location.pathname)) {
-  render(() => <App api={serverApi} connect={connect} exampleGroups={EXAMPLE_GROUPS} />, root);
-} else render(() => <App api={serverApi} connect={connect} />, root);
+else render(() => <App api={serverApi} connect={connect} exampleGroups={EXAMPLE_GROUPS} />, root);

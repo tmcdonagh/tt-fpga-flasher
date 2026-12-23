@@ -56,6 +56,7 @@ const app = createApp({
 });
 
 const webDir = env.WEB_DIR ?? 'web/dist';
+// /testing/ was the front page's address while it was being tried out.
 for (const page of ['/box', '/testing', '/testing/']) {
   app.get(page, serveStatic({ root: webDir, rewriteRequestPath: () => '/index.html' }));
 }
