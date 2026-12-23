@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For } from 'solid-js';
 
-const UNITS = [['Hz', 1], ['kHz', 1e3], ['MHz', 1e6]] as const;
+export const UNITS = [['Hz', 1], ['kHz', 1e3], ['MHz', 1e6]] as const;
 
 /** Setting, stopping and stepping a design's clock. */
 export function ClockForm(props: {

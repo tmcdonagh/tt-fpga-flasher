@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
-import type { ClockLimit, DesignInfo } from '../../shared/types.ts';
+import { parseClockLimit } from '../../shared/clockLimit.ts';
+import type { DesignInfo } from '../../shared/types.ts';
 import { FlasherError } from './github.ts';
 import { unzipNamed } from './unzip.ts';
 
@@ -32,14 +33,6 @@ function unpack(zip: Uint8Array, limits: Record<string, number>) {
   } catch {
     throw refuse("it can't be unpacked");
   }
-}
-
-/** The speed the routed design reached. The log prints a figure before and after routing; the last one counts. */
-export function parseClockLimit(log: string | null): ClockLimit {
-  if (!log?.trim()) return { kind: 'unknown', hz: 12_000_000 };
-  const found = [...log.matchAll(/Max frequency for clock\s+'clk(?:\$[^']*)?':\s*([\d.]+) MHz/g)].at(-1);
-  const hz = found ? Math.round(Number(found[1]) * 1e6) : 0;
-  return hz > 0 ? { kind: 'hz', hz } : { kind: 'none' };
 }
 
 /** Plain values only: lists and maps have no business in these fields. */

@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "test": "vitest run",
+    "toolchain": "node web/toolchain/build.mjs",
     "typecheck": "npm run typecheck -ws",
     "build": "npm run build -ws",
     "dev": "concurrently -k \"npm run dev -w server\" \"npm run dev -w web\"",

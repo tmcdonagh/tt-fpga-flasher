@@ -52,7 +52,7 @@ export function clockNote(wantHz: number, limit: ClockLimit, actualHz: number, c
   if (wantHz === 0) {
     if (clockFrom === 'unreachable') note = "We couldn't ask Wokwi for this design's clock speed, so the clock is stopped. Set one here.";
     else if (designHz > 0) note = 'The clock is stopped. Step once moves the design on by one clock cycle.';
-    else if (limit.kind !== 'none') note = "The project's info.yaml doesn't give a clock speed, so the clock is stopped. Set one here if the design needs it.";
+    else if (limit.kind !== 'none') note = "The project doesn't give a clock speed, so the clock is stopped. Set one here if the design needs it.";
   } else {
     const running = `The board is running it at ${formatHz(actualHz)}.`;
     if (limit.kind === 'hz' && wantHz > limit.hz) {

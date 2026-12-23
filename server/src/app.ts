@@ -1,10 +1,12 @@
 import { Hono, type Context } from 'hono';
-import type { ApiError } from '../../shared/types.ts';
+import type { ApiError, WokwiDesign } from '../../shared/types.ts';
 import type { BundleCache } from './cache.ts';
 import { Flasher } from './flasher.ts';
 import { FlasherError, Share, spending, type GitHub } from './github.ts';
 import { parseRepoRef } from './repoRef.ts';
-import type { Wokwi } from './wokwi.ts';
+import { Turns } from './turns.ts';
+import { addToolchain } from './toolchain.ts';
+import { parseWokwiLink, type Wokwi } from './wokwi.ts';
 import { addBoxRoutes, type BoxController } from './box/routes.ts';
 import type { Access } from './box/access.ts';
 import type { Video } from './box/video.ts';
@@ -18,25 +20,28 @@ export interface AppDeps {
   /** Set when a proxy of ours sits in front and adds the visitor's address. */
   trustProxy?: boolean;
   box?: { name: string; box: BoxController; access: Access; video: Video; public?: boolean };
+  /** The tools that build designs in the browser. */
+  toolchainDir?: string;
   now?: () => number;
 }
 
 const HTTP_STATUS = {
   bad_link: 400, wokwi_link: 400, not_found: 404, not_ready: 409, bad_bundle: 422,
-  slow_down: 429, github_down: 502, github_busy: 503,
+  slow_down: 429, github_down: 502, wokwi_down: 502, github_busy: 503,
 } as const satisfies Record<ApiError['code'], number>;
 
 /** Enough for a full classroom behind one internet connection. */
 const REQUESTS_PER_MINUTE = 600;
 const MAX_VISITORS = 10_000;
 
-export function createApp({ github, cache, wokwi, examples, trustProxy = false, box, now = Date.now }: AppDeps) {
+export function createApp({ github, cache, wokwi, examples, trustProxy = false, box, toolchainDir, now = Date.now }: AppDeps) {
   const app = new Hono();
   const flasher = new Flasher(github, cache, wokwi, now);
+  const wokwiTurns = new Turns(4, 50);
 
   app.use('*', async (c, next) => {
     await next();
-    c.header('content-security-policy', "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    c.header('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     c.header('permissions-policy', 'serial=(self)');
     c.header('x-content-type-options', 'nosniff');
     c.header('referrer-policy', 'no-referrer');
@@ -88,7 +93,16 @@ export function createApp({ github, cache, wokwi, examples, trustProxy = false, 
     return c.body(bin.slice().buffer, 200, { 'content-type': 'application/octet-stream', 'x-content-sha256': sha256 });
   });
 
+  app.get('/api/wokwi', async (c) => {
+    const id = parseWokwiLink(c.req.query('link') ?? '');
+    if (!id) throw new FlasherError('bad_link', 'Paste the link to a Wokwi project, like https://wokwi.com/projects/478982932458958849.');
+    const [verilog, clock] = await wokwiTurns.take(() => Promise.all([wokwi.verilog(id), wokwi.clock(id)]));
+    return c.json({ id, verilog, clockHz: clock.clockHz, clockFrom: clock.clockFrom } satisfies WokwiDesign);
+  });
+
   if (box) addBoxRoutes(app, { ...box, flasher });
+
+  if (toolchainDir) addToolchain(app, toolchainDir);
 
   app.all('/api/*', (c) => c.json({ code: 'not_found', message: 'No such address.' } satisfies ApiError, 404));
 

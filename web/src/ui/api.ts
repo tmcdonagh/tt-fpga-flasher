@@ -1,4 +1,4 @@
-import type { ApiError, RepoStatus } from '../../../shared/types.ts';
+import type { ApiError, RepoStatus, WokwiDesign } from '../../../shared/types.ts';
 
 export class ApiProblem extends Error {
   constructor(readonly code: ApiError['code'], message: string) { super(message); }
@@ -8,6 +8,7 @@ export interface Api {
   repo(link: string): Promise<RepoStatus>;
   examples(): Promise<string[]>;
   bitstream(owner: string, repo: string, sha: string): Promise<{ bin: Uint8Array; sha256: string }>;
+  wokwi(link: string): Promise<WokwiDesign>;
 }
 
 async function ask(path: string): Promise<Response> {
@@ -25,6 +26,7 @@ async function ask(path: string): Promise<Response> {
 
 export const serverApi: Api = {
   repo: async (link) => (await ask(`/api/repo?link=${encodeURIComponent(link)}`)).json(),
+  wokwi: async (link) => (await ask(`/api/wokwi?link=${encodeURIComponent(link)}`)).json(),
   examples: async () => (await ask('/api/examples')).json(),
   async bitstream(owner, repo, sha) {
     const res = await ask(`/api/repos/${owner}/${repo}/${sha}/bitstream`);

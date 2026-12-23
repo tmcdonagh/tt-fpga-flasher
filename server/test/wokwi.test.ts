@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Wokwi } from '../src/wokwi.ts';
+import { parseWokwiLink, Wokwi } from '../src/wokwi.ts';
 
 const ID = '477138947851131905';
 const wokwi = (hz: number) => ({ clockHz: hz, clockFrom: hz > 0 ? 'wokwi' : 'none' });
@@ -115,4 +115,28 @@ describe('asking Wokwi', () => {
     const w = new Wokwi({ fetch: async () => new Response(new Uint8Array(2 * 1024 * 1024 + 1)) });
     expect(await w.clock(ID)).toEqual(unreachable);
   });
+});
+
+describe('getting a project as Verilog', () => {
+  const VERILOG = `/* made by Wokwi */\nmodule tt_um_wokwi_${ID}(\n  input [7:0] ui_in);\nendmodule\n`;
+  const get = (answer: () => Response | Promise<Response>) => new Wokwi({ fetch: async () => answer() }).verilog(ID);
+
+  test('hands over a Tiny Tapeout design', async () => {
+    expect(await get(() => new Response(VERILOG))).toBe(VERILOG);
+  });
+  test.each([
+    ['an ordinary or unknown project', () => new Response(`module user_module_${ID}(); endmodule`)],
+    ['another project', () => new Response(VERILOG.replaceAll(ID, `${ID}0`))],
+    ['no project', () => new Response('', { status: 404 })],
+  ])('%s is not a design', async (_name, answer) => {
+    await expect(get(answer)).rejects.toMatchObject({ code: 'not_found' });
+  });
+  test('trouble at Wokwi is reported as such', async () => {
+    await expect(get(() => new Response('', { status: 503 }))).rejects.toMatchObject({ code: 'wokwi_down' });
+    await expect(get(() => { throw new TypeError('fetch failed'); })).rejects.toMatchObject({ code: 'wokwi_down' });
+  });
+  test.each([
+    [`https://wokwi.com/projects/${ID}`, ID], [`wokwi.com/projects/${ID}?x=1`, ID], [` ${ID} `, ID],
+    ['https://wokwi.com/projects/new', null], [`https://example.com/projects/${ID}`, null], ['', null],
+  ])('reads the id from %j', (link, id) => { expect(parseWokwiLink(link)).toBe(id); });
 });

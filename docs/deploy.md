@@ -15,6 +15,8 @@ Needs Docker with Compose, a domain name pointing at the machine, and ports 80 a
 
 The example menu on the front page is in `web/src/ui/Examples.tsx`. The "Try" links on `/box` are in `server/examples.json`; the server also keeps its own copy of those designs, so they work when GitHub doesn't. Rebuild after changing either.
 
+`/testing` builds Wokwi projects and Verilog in the visitor's browser. The first image build prepares its tools, which takes about three minutes; `web/toolchain/toolchain.json` says which versions. After changing them or how they are prepared, change `folder` too, because browsers keep the files of a folder forever. To use the page with `./dev run dev`, run `./dev run toolchain` once.
+
 The same steps work on a Raspberry Pi with a 64-bit system. Build it on the Pi itself.
 
 ## Beside another site that already uses Caddy

@@ -46,7 +46,7 @@ test('an unreachable Wokwi explains the stopped clock instead of blaming only in
 });
 test('other clock situations are explained', () => {
   expect(clockNote(1000, { kind: 'hz', hz: 16_820_000 }, 1000)).toBe('');
-  expect(clockNote(0, { kind: 'hz', hz: 90_000_000 }, 0)).toContain("info.yaml doesn't give a clock speed");
+  expect(clockNote(0, { kind: 'hz', hz: 90_000_000 }, 0)).toContain("project doesn't give a clock speed");
   expect(clockNote(0, { kind: 'none' }, 0)).toBe('');
   expect(clockNote(1000, { kind: 'none' }, 1000)).toContain('no speed limit');
   expect(clockNote(40e6, { kind: 'unknown', hz: 12_000_000 }, 12e6)).toContain("couldn't read");

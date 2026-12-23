@@ -40,7 +40,8 @@ code {
 /* Forms and keyboard focus */
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -90,6 +91,37 @@ button.plain {
 
 button.plain:focus-visible {
   outline: 3px solid var(--focus);
+}
+
+/* Building in the browser */
+.sources,
+.build {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+}
+
+.build {
+  margin-top: 14px;
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: #0e241f;
+  font: 14px/1.45 var(--mono);
+  resize: vertical;
+}
+
+.problem pre {
+  margin: 8px 0 0;
+  font: 13px/1.45 var(--mono);
+  white-space: pre-wrap;
 }
 
 /* Example menu */

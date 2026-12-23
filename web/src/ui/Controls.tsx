@@ -8,8 +8,10 @@ const BITS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 export interface Running {
   title: string;
-  repo: string;
-  sha: string;
+  /** Where the design came from, like "owner/repo". */
+  from: string;
+  /** The commit, for designs that have one. */
+  sha: string | null;
   kept: boolean;
   /** The requested speed and source stay fixed when somebody chooses another clock. */
   designHz: number;
@@ -68,7 +70,7 @@ export function Controls(props: {
     <section class="controls" aria-label="Controls">
       <h2>Running: {props.running.title}</h2>
       <p class="quiet">
-        {props.running.repo}, commit <code>{props.running.sha.slice(0, 7)}</code>.{' '}
+        {props.running.from}<Show when={props.running.sha}>{(sha) => <>, commit <code>{sha().slice(0, 7)}</code></>}</Show>.{' '}
         {props.running.kept ? 'It starts again by itself after a power cycle.' : 'It stays until the board loses power.'}
       </p>
 

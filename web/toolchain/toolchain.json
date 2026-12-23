@@ -1,0 +1,13 @@
+{
+  "folder": "yosys-0.71.188-nextpnr-0.12.0-1",
+  "packages": {
+    "yosys": {
+      "url": "https://registry.npmjs.org/@yowasp/yosys/-/yosys-0.71.188-dev.1267.tgz",
+      "sha512": "d9DlNdxAo2MKLM+XyzduDsgW99l25t07igbZ8lqPBT7ZfGJR4OJiAn55z8TItqwGpngA5tCYmBSSJd0MpvYvMQ=="
+    },
+    "nextpnr": {
+      "url": "https://registry.npmjs.org/@yowasp/nextpnr-ice40/-/nextpnr-ice40-0.12.0-dev.870.tgz",
+      "sha512": "4Zo3No6xkxCy5ErsQJG2WiaKa/5DurI9ayyqN1kpxHhbmX5GoayUKXYz5FZFRBcfz5z+891zRmXH1vpeplvOCA=="
+    }
+  }
+}

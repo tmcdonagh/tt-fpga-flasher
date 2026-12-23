@@ -52,11 +52,11 @@ const app = createApp({
   wokwi: new Wokwi(),
   examples,
   trustProxy: env.TRUST_PROXY === '1',
+  toolchainDir: env.TOOLCHAIN_DIR ?? 'web/toolchain/dist',
   ...(box && { box }),
 });
 
 const webDir = env.WEB_DIR ?? 'web/dist';
-// /testing/ was the front page's address while it was being tried out.
 for (const page of ['/box', '/testing', '/testing/']) {
   app.get(page, serveStatic({ root: webDir, rewriteRequestPath: () => '/index.html' }));
 }

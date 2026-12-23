@@ -40,6 +40,14 @@ export interface DesignInfo {
   limit: ClockLimit;
 }
 
+/** A Wokwi project as Verilog, for building in the browser. */
+export interface WokwiDesign {
+  id: string;
+  verilog: string;
+  clockHz: number;
+  clockFrom: 'wokwi' | 'none' | 'unreachable';
+}
+
 export interface RepoStatus {
   owner: string;
   repo: string;
@@ -85,7 +93,7 @@ export interface BoxView {
 export interface ApiError {
   code:
     | 'bad_link' | 'wokwi_link' | 'not_found' | 'github_busy' | 'github_down'
-    | 'not_ready' | 'bad_bundle' | 'slow_down';
+    | 'not_ready' | 'bad_bundle' | 'slow_down' | 'wokwi_down';
   message: string;
   retryAt?: string;
 }

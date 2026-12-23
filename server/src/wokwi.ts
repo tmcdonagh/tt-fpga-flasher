@@ -1,3 +1,5 @@
+import { FlasherError } from './github.ts';
+
 const API = 'https://wokwi.com/api/projects';
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -14,7 +16,10 @@ const NONE = { clockHz: 0, clockFrom: 'none' } as const satisfies WokwiClock;
 const UNREACHABLE = { clockHz: 0, clockFrom: 'unreachable' } as const satisfies WokwiClock;
 const OUTAGE = { ...UNREACHABLE, outage: true } as const satisfies WokwiClock;
 
-/** Asks Wokwi for a project's clock. Failure only means that the clock stays stopped. */
+const down = () => new FlasherError('wokwi_down', "Wokwi isn't answering. Try again in a minute.");
+const notOurs = () => new FlasherError('not_found', "Wokwi has no Tiny Tapeout design at that link. Save your project first, and start it from Tiny Tapeout's Wokwi template.");
+
+/** Asks Wokwi about projects. */
 export class Wokwi {
   private readonly fetch: typeof fetch;
 
@@ -22,6 +27,26 @@ export class Wokwi {
     this.fetch = opts.fetch ?? fetch;
   }
 
+  /** The project as Verilog, as it was last saved. Browsers may not ask Wokwi for this themselves. */
+  async verilog(wokwiId: string): Promise<string> {
+    let text: string | null;
+    try {
+      const res = await this.fetch(`${API}/${wokwiId}/verilog`, { redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!res.ok) {
+        await res.body?.cancel();
+        if (res.status === 404) throw notOurs();
+        throw down();
+      }
+      text = await readLimited(res);
+    } catch (e) {
+      throw e instanceof FlasherError ? e : down();
+    }
+    // Wokwi answers for any number, and makes other modules for projects that aren't for Tiny Tapeout.
+    if (!text || !new RegExp(`^\\s*module tt_um_wokwi_${wokwiId}\\b`, 'm').test(text)) throw notOurs();
+    return text;
+  }
+
+  /** The project's clock. Failure only means that the clock stays stopped. */
   async clock(wokwiId: string): Promise<WokwiClock> {
     // Ids are longer than a JS number can hold exactly, so never convert this to one.
     if (!/^\d{1,25}$/.test(wokwiId)) return NONE;
@@ -48,6 +73,11 @@ export class Wokwi {
       return UNREACHABLE;
     }
   }
+}
+
+/** The project's id, from its link or by itself. */
+export function parseWokwiLink(link: string): string | null {
+  return /^(?:(?:https?:\/\/)?(?:www\.)?wokwi\.com\/projects\/)?(\d{1,25})(?:[/?#].*)?$/i.exec(link.trim())?.[1] ?? null;
 }
 
 /** Reads a body, giving up with null as soon as it passes the limit. */

@@ -392,3 +392,12 @@ test('lists examples', async () => {
 test('an unknown API address is a 404, not the page', async () => {
   expect((await app.request('/api/nope')).status).toBe(404);
 });
+
+test('a Wokwi project comes as Verilog with its clock', async () => {
+  const verilog = `module tt_um_wokwi_${WOKWI_ID}(); endmodule`;
+  wokwiFetch.mockImplementation(async (url) => String(url).endsWith('/verilog') ? new Response(verilog) : Response.json(DIAGRAM));
+  const res = await app.request(`/api/wokwi?link=${encodeURIComponent(`https://wokwi.com/projects/${WOKWI_ID}`)}`);
+  expect(await res.json()).toEqual({ id: WOKWI_ID, verilog, clockHz: 10_000, clockFrom: 'wokwi' });
+  const bad = await app.request('/api/wokwi?link=hello');
+  expect(bad.status).toBe(400);
+});

@@ -1,3 +1,9 @@
+# Slow, but only repeated when the tools themselves change.
+FROM node:22-slim AS toolchain
+WORKDIR /app
+COPY web/toolchain web/toolchain
+RUN node web/toolchain/build.mjs
+
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -12,6 +18,7 @@ WORKDIR /app
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/server/examples.json server/examples.json
 COPY --from=build /app/web/dist web/dist
+COPY --from=toolchain /app/web/toolchain/dist web/toolchain/dist
 COPY LICENSE .
 RUN mkdir /data /box && chown node:node /data /box
 USER node

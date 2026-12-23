@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
-import { parseClockLimit, readBundle } from '../src/bundle.ts';
+import { parseClockLimit } from '../../shared/clockLimit.ts';
+import { readBundle } from '../src/bundle.ts';
 
 const LOG = `Info: Estimated post-place max frequency for clock 'clk$SB_IO_IN_$glb_clk': 18.20 MHz (PASS at 12.00 MHz)
 Info: Max frequency for clock 'clk$SB_IO_IN_$glb_clk': 18.20 MHz (PASS at 12.00 MHz)
